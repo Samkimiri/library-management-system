@@ -19,4 +19,15 @@ describe('AppController', () => {
       expect(appController.getHello()).toBe('Hello World!');
     });
   });
+
+  describe('health', () => {
+    it('should return ok status without sensitive information', () => {
+      const result = appController.getHealth();
+      expect(result).toEqual({
+        status: 'ok',
+        timestamp: expect.any(String),
+      });
+      expect(Object.keys(result).sort()).toEqual(['status', 'timestamp']);
+    });
+  });
 });
