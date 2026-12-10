@@ -1,6 +1,14 @@
 import { Link, Route, Routes } from 'react-router-dom';
+import Navbar from './components/Navbar';
+import ProtectedRoute from './components/ProtectedRoute';
+import { AuthProvider } from './context/AuthContext';
+import { ReadingListProvider } from './context/ReadingListContext';
 import BookDetail from './pages/BookDetail';
 import HomePage from './pages/HomePage';
+import LoginPage from './pages/LoginPage';
+import ReadingListPage from './pages/ReadingListPage';
+import RegisterPage from './pages/RegisterPage';
+import SpaceBookingPage from './pages/SpaceBookingPage';
 
 function NotFoundPage() {
   return (
@@ -20,30 +28,33 @@ function NotFoundPage() {
 
 export default function App() {
   return (
-    <div className="app-shell">
-      <header className="site-header">
-        <div className="container header-inner">
-          <Link to="/" className="brand-link">
-            <span className="brand-mark" aria-hidden="true">
-              LH
-            </span>
-            <span className="brand-text">
-              <span className="brand-name">LibraryHub</span>
-              <span className="brand-tagline">Digital Library Catalog</span>
-            </span>
-          </Link>
-        </div>
-      </header>
+    <AuthProvider>
+      <ReadingListProvider>
+        <div className="app-shell">
+          <Navbar />
 
-      <main className="main-content">
-        <div className="container">
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/books/:id" element={<BookDetail />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
+          <main className="main-content">
+            <div className="container">
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/books/:id" element={<BookDetail />} />
+                <Route path="/reading-list" element={<ReadingListPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
+                <Route
+                  path="/space-booking"
+                  element={
+                    <ProtectedRoute>
+                      <SpaceBookingPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </div>
+          </main>
         </div>
-      </main>
-    </div>
+      </ReadingListProvider>
+    </AuthProvider>
   );
 }
