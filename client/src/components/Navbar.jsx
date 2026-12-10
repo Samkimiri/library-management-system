@@ -33,6 +33,16 @@ export default function Navbar() {
           <NavLink to="/space-booking" className={getNavLinkClass}>
             Space Booking
           </NavLink>
+          {isAuthenticated && user?.role === 'LIBRARIAN' && (
+            <>
+              <NavLink to="/admin/borrow-requests" className={getNavLinkClass}>
+                Borrow Requests
+              </NavLink>
+              <NavLink to="/admin/bookings" className={getNavLinkClass}>
+                All Bookings
+              </NavLink>
+            </>
+          )}
 
           <span className="nav-divider" aria-hidden="true" />
 
