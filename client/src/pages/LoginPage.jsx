@@ -1,0 +1,190 @@
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+
+const API_URL = import.meta.env.VITE_API_URL;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export default function LoginPage() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const state = location.state || {};
+  const redirectTarget = state.from?.pathname
+    ? `${state.from.pathname}${state.from.search || ''}`
+    : '/';
+
+  const [email, setEmail] = useState(state.registeredEmail || '');
+  const [password, setPassword] = useState('');
+
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [serverError, setServerError] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const validateForm = () => {
+    const errors = {};
+    if (!email.trim()) {
+      errors.email = 'Email address is required.';
+    } else if (!EMAIL_PATTERN.test(email.trim())) {
+      errors.email = 'Please enter a valid email address.';
+    }
+    if (!password) {
+      errors.password = 'Password is required.';
+    }
+    return errors;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setServerError(null);
+
+    const errors = validateForm();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    if (!API_URL) {
+      setServerError('VITE_API_URL is not configured.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const response = await fetch(`${API_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
+
+      const payload = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const apiMessage = Array.isArray(payload.message)
+          ? payload.message.join(' ')
+          : payload.message;
+
+        if (response.status === 401) {
+          setServerError(apiMessage || 'Invalid email or password.');
+        } else {
+          setServerError(
+            apiMessage || `Login failed (status ${response.status}).`,
+          );
+        }
+        return;
+      }
+
+      if (!payload.access_token || !payload.user) {
+        setServerError('Unexpected response from authentication server.');
+        return;
+      }
+
+      login(payload.access_token, payload.user);
+      setPassword('');
+      navigate(redirectTarget, { replace: true });
+    } catch {
+      setServerError(
+        'Network error while connecting to the authentication server.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <section className="form-page" aria-labelledby="login-heading">
+      <div className="form-card">
+        <h1 id="login-heading" className="form-title">
+          Sign In to LibraryHub
+        </h1>
+        <p className="form-subtitle">
+          Access your account reading list and book library study spaces.
+        </p>
+
+        {state.successMessage && (
+          <div className="form-alert form-alert-success" role="status">
+            {state.successMessage}
+          </div>
+        )}
+
+        {state.from && !state.successMessage && (
+          <div className="form-alert form-alert-info" role="status">
+            Please sign in to continue to {state.from.pathname}.
+          </div>
+        )}
+
+        {serverError && (
+          <div className="form-alert form-alert-error" role="alert">
+            {serverError}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate className="auth-form">
+          <div className="form-field">
+            <label htmlFor="login-email" className="control-label">
+              Email Address
+            </label>
+            <input
+              id="login-email"
+              type="email"
+              className="text-input"
+              placeholder="student@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              autoComplete="email"
+              required
+            />
+            {fieldErrors.email && (
+              <p className="field-error" role="alert">
+                {fieldErrors.email}
+              </p>
+            )}
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="login-password" className="control-label">
+              Password
+            </label>
+            <input
+              id="login-password"
+              type="password"
+              className="text-input"
+              placeholder="Enter your password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="current-password"
+              required
+            />
+            {fieldErrors.password && (
+              <p className="field-error" role="alert">
+                {fieldErrors.password}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            className="button button-primary form-submit-btn"
+            disabled={loading}
+          >
+            {loading ? 'Signing In...' : 'Sign In'}
+          </button>
+        </form>
+
+        <p className="form-footer-note">
+          Need an account?{' '}
+          <Link to="/register" className="inline-link">
+            Register here
+          </Link>
+        </p>
+      </div>
+    </section>
+  );
+}

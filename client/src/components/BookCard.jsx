@@ -1,6 +1,10 @@
 import { Link } from 'react-router-dom';
+import { useReadingList } from '../context/ReadingListContext';
 
 export default function BookCard({ book }) {
+  const { readingList, addBook } = useReadingList();
+  const isSaved = readingList.some((item) => item.id === book.id);
+
   const genreName = book.genre?.name || 'Uncategorized';
   const hasDescription = Boolean(book.description && book.description.trim());
   const hasYear =
@@ -28,9 +32,21 @@ export default function BookCard({ book }) {
 
       <div className="book-card-footer">
         <span className="book-isbn">ISBN: {book.isbn}</span>
-        <Link to={`/books/${book.id}`} className="book-card-link">
-          View Details
-        </Link>
+        <div className="book-card-actions">
+          <button
+            type="button"
+            className={
+              isSaved ? 'button-chip button-chip-saved' : 'button-chip'
+            }
+            onClick={() => addBook(book)}
+            disabled={isSaved}
+          >
+            {isSaved ? 'Already Added' : 'Add to Reading List'}
+          </button>
+          <Link to={`/books/${book.id}`} className="book-card-link">
+            View Details
+          </Link>
+        </div>
       </div>
     </article>
   );
