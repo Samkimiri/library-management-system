@@ -1,0 +1,535 @@
+import 'dotenv/config';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { BookingStatus, BorrowStatus, Role } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+
+interface StoredUser {
+  id: string;
+  name: string;
+  email: string;
+  password: string;
+  role: Role;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface StoredBorrowRequest {
+  id: string;
+  userId: string;
+  bookIds: string[];
+  status: BorrowStatus;
+  dueDate: Date | null;
+  returnedAt: Date | null;
+  fineAmount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface StoredSpace {
+  id: string;
+  name: string;
+  description: string | null;
+  capacity: number | null;
+  isActive: boolean;
+}
+
+interface StoredBooking {
+  id: string;
+  userId: string;
+  spaceId: string;
+  bookingDate: Date;
+  startTime: string;
+  endTime: string;
+  status: BookingStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+function createAssignment5MockPrisma(
+  patronHash: string,
+  librarianHash: string,
+) {
+  let seq = 1;
+  const users: StoredUser[] = [
+    {
+      id: 'user-patron-1',
+      name: 'Test Patron',
+      email: 'patron@example.com',
+      password: patronHash,
+      role: Role.PATRON,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+    {
+      id: 'user-librarian-1',
+      name: 'Test Librarian',
+      email: 'librarian@example.com',
+      password: librarianHash,
+      role: Role.LIBRARIAN,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  ];
+
+  const genres = [{ id: 'genre-1', name: 'Science Fiction' }];
+  const books = [
+    {
+      id: 'book-1',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      isbn: '9780441172719',
+      genreId: 'genre-1',
+      genre: genres[0],
+    },
+    {
+      id: 'book-2',
+      title: 'Neuromancer',
+      author: 'William Gibson',
+      isbn: '9780441569595',
+      genreId: 'genre-1',
+      genre: genres[0],
+    },
+  ];
+
+  const spaces: StoredSpace[] = [
+    {
+      id: 'space-1',
+      name: 'Quiet Study Room',
+      description: 'Quiet room',
+      capacity: 4,
+      isActive: true,
+    },
+    {
+      id: 'space-2',
+      name: 'Inactive Room',
+      description: 'Closed for maintenance',
+      capacity: 2,
+      isActive: false,
+    },
+  ];
+
+  const borrowRequests: StoredBorrowRequest[] = [];
+  const bookings: StoredBooking[] = [
+    {
+      id: 'booking-cancelled-1',
+      userId: 'user-patron-1',
+      spaceId: 'space-1',
+      bookingDate: new Date('2099-12-20T00:00:00.000Z'),
+      startTime: '14:00',
+      endTime: '15:00',
+      status: BookingStatus.CANCELLED,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  ];
+
+  const formatBorrowRequest = (br: StoredBorrowRequest) => {
+    const user = users.find((u) => u.id === br.userId)!;
+    return {
+      id: br.id,
+      userId: br.userId,
+      status: br.status,
+      dueDate: br.dueDate,
+      returnedAt: br.returnedAt,
+      fineAmount: br.fineAmount,
+      createdAt: br.createdAt,
+      updatedAt: br.updatedAt,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+      books: br.bookIds.map((bid) => books.find((b) => b.id === bid)!),
+    };
+  };
+
+  const formatBooking = (bk: StoredBooking) => {
+    const user = users.find((u) => u.id === bk.userId)!;
+    const space = spaces.find((s) => s.id === bk.spaceId)!;
+    return {
+      ...bk,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+      space,
+    };
+  };
+
+  const txClient = {
+    space: {
+      findUnique: ({ where }: { where: { id: string } }) =>
+        Promise.resolve(spaces.find((s) => s.id === where.id) ?? null),
+    },
+    booking: {
+      findFirst: ({
+        where,
+      }: {
+        where: {
+          spaceId: string;
+          bookingDate: Date;
+          status: { not: BookingStatus };
+          startTime: { lt: string };
+          endTime: { gt: string };
+        };
+      }) => {
+        const match = bookings.find(
+          (b) =>
+            b.spaceId === where.spaceId &&
+            b.bookingDate.getTime() === where.bookingDate.getTime() &&
+            b.status !== where.status.not &&
+            b.startTime < where.startTime.lt &&
+            b.endTime > where.endTime.gt,
+        );
+        return Promise.resolve(match ?? null);
+      },
+      create: ({
+        data,
+      }: {
+        data: {
+          userId: string;
+          spaceId: string;
+          bookingDate: Date;
+          startTime: string;
+          endTime: string;
+          status: BookingStatus;
+        };
+      }) => {
+        const now = new Date();
+        const created: StoredBooking = {
+          id: `booking-${seq++}`,
+          ...data,
+          createdAt: now,
+          updatedAt: now,
+        };
+        bookings.push(created);
+        return Promise.resolve(formatBooking(created));
+      },
+    },
+  };
+
+  return {
+    $connect: () => Promise.resolve(),
+    $disconnect: () => Promise.resolve(),
+    $transaction: (cb: (tx: typeof txClient) => Promise<unknown>) =>
+      cb(txClient),
+    user: {
+      findUnique: ({ where }: { where: { email?: string; id?: string } }) =>
+        Promise.resolve(
+          users.find(
+            (u) =>
+              (where.email && u.email === where.email) ||
+              (where.id && u.id === where.id),
+          ) ?? null,
+        ),
+    },
+    book: {
+      findMany: ({ where }: { where: { id: { in: string[] } } }) =>
+        Promise.resolve(
+          books
+            .filter((b) => where.id.in.includes(b.id))
+            .map((b) => ({ id: b.id })),
+        ),
+    },
+    borrowRequest: {
+      create: ({
+        data,
+      }: {
+        data: {
+          userId: string;
+          status: BorrowStatus;
+          fineAmount: number;
+          books: { connect: Array<{ id: string }> };
+        };
+      }) => {
+        const now = new Date();
+        const created: StoredBorrowRequest = {
+          id: `br-${seq++}`,
+          userId: data.userId,
+          bookIds: data.books.connect.map((c) => c.id),
+          status: data.status,
+          dueDate: null,
+          returnedAt: null,
+          fineAmount: data.fineAmount,
+          createdAt: now,
+          updatedAt: now,
+        };
+        borrowRequests.push(created);
+        return Promise.resolve(formatBorrowRequest(created));
+      },
+      findMany: () =>
+        Promise.resolve(
+          [...borrowRequests]
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+            .map(formatBorrowRequest),
+        ),
+      findUnique: ({ where }: { where: { id: string } }) =>
+        Promise.resolve(
+          borrowRequests.find((br) => br.id === where.id) ?? null,
+        ),
+      update: ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: Partial<StoredBorrowRequest>;
+      }) => {
+        const idx = borrowRequests.findIndex((br) => br.id === where.id);
+        borrowRequests[idx] = {
+          ...borrowRequests[idx],
+          ...data,
+          updatedAt: new Date(),
+        };
+        return Promise.resolve(formatBorrowRequest(borrowRequests[idx]));
+      },
+    },
+    space: {
+      findMany: ({ where }: { where?: { isActive?: boolean } }) =>
+        Promise.resolve(
+          spaces.filter((s) =>
+            where?.isActive !== undefined ? s.isActive === where.isActive : true,
+          ),
+        ),
+    },
+    booking: {
+      findMany: () =>
+        Promise.resolve(bookings.map((b) => formatBooking(b))),
+    },
+  };
+}
+
+describe('Assignment 5 Borrow Tracking & Bookings (e2e)', () => {
+  let app: INestApplication<App>;
+  let patronToken: string;
+  let librarianToken: string;
+
+  beforeAll(async () => {
+    process.env.JWT_SECRET ??= 'e2e-assignment5-secret';
+    const patronHash = await bcrypt.hash('PatronPass123!', 10);
+    const librarianHash = await bcrypt.hash('LibrarianPass123!', 10);
+    const mockPrisma = createAssignment5MockPrisma(patronHash, librarianHash);
+
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(mockPrisma)
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
+    await app.init();
+
+    const patronLogin = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: 'patron@example.com', password: 'PatronPass123!' })
+      .expect(200);
+    patronToken = patronLogin.body.access_token as string;
+
+    const librarianLogin = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: 'librarian@example.com', password: 'LibrarianPass123!' })
+      .expect(200);
+    librarianToken = librarianLogin.body.access_token as string;
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('handles borrow request creation, authorization, status updates, and fine calculation', async () => {
+    await request(app.getHttpServer())
+      .post('/borrow-requests')
+      .send({ bookIds: ['book-1'] })
+      .expect(401);
+
+    const createRes = await request(app.getHttpServer())
+      .post('/borrow-requests')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        bookIds: ['book-1', 'book-2'],
+        userId: 'evil-override',
+        status: 'APPROVED',
+      })
+      .expect(201);
+
+    const requestId = createRes.body.id as string;
+    expect(createRes.body.userId).toBe('user-patron-1');
+    expect(createRes.body.status).toBe(BorrowStatus.PENDING);
+    expect(createRes.body.fineAmount).toBe(0);
+    expect(createRes.body.books).toHaveLength(2);
+    expect(createRes.body.user.password).toBeUndefined();
+
+    // PATRON cannot list or update status
+    await request(app.getHttpServer())
+      .get('/borrow-requests')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .patch(`/borrow-requests/${requestId}/status`)
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({ status: BorrowStatus.APPROVED })
+      .expect(403);
+
+    // LIBRARIAN can list, approve with dueDate, and return late with calculated fine
+    const listRes = await request(app.getHttpServer())
+      .get('/borrow-requests')
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .expect(200);
+    expect(listRes.body).toHaveLength(1);
+
+    const dueDate = '2026-12-10T12:00:00.000Z';
+    const approveRes = await request(app.getHttpServer())
+      .patch(`/borrow-requests/${requestId}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({ status: BorrowStatus.APPROVED, dueDate })
+      .expect(200);
+    expect(approveRes.body.status).toBe(BorrowStatus.APPROVED);
+
+    const lateReturnRes = await request(app.getHttpServer())
+      .patch(`/borrow-requests/${requestId}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({
+        status: BorrowStatus.RETURNED,
+        returnedAt: '2026-12-12T12:00:00.000Z',
+      })
+      .expect(200);
+    expect(lateReturnRes.body.status).toBe(BorrowStatus.RETURNED);
+    expect(lateReturnRes.body.fineAmount).toBe(100);
+
+    // Second request returned on time -> 0 fine; third request rejected
+    const secondRes = await request(app.getHttpServer())
+      .post('/borrow-requests')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({ bookIds: ['book-1'] })
+      .expect(201);
+
+    const onTimeRes = await request(app.getHttpServer())
+      .patch(`/borrow-requests/${secondRes.body.id}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({
+        status: BorrowStatus.RETURNED,
+        dueDate: '2026-12-10T12:00:00.000Z',
+        returnedAt: '2026-12-10T11:00:00.000Z',
+      })
+      .expect(200);
+    expect(onTimeRes.body.fineAmount).toBe(0);
+
+    const thirdRes = await request(app.getHttpServer())
+      .post('/borrow-requests')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({ bookIds: ['book-2'] })
+      .expect(201);
+
+    const rejectRes = await request(app.getHttpServer())
+      .patch(`/borrow-requests/${thirdRes.body.id}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({ status: BorrowStatus.REJECTED })
+      .expect(200);
+    expect(rejectRes.body.status).toBe(BorrowStatus.REJECTED);
+  });
+
+  it('handles active spaces, booking validation, 409 conflicts, adjacent/cancelled slots, and RBAC', async () => {
+    await request(app.getHttpServer()).get('/bookings/spaces').expect(401);
+
+    const spacesRes = await request(app.getHttpServer())
+      .get('/bookings/spaces')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .expect(200);
+    expect(spacesRes.body).toHaveLength(1);
+    expect(spacesRes.body[0].name).toBe('Quiet Study Room');
+
+    // Invalid date & endTime <= startTime
+    await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2020-01-01',
+        startTime: '09:00',
+        endTime: '10:00',
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2099-12-20',
+        startTime: '11:00',
+        endTime: '10:00',
+      })
+      .expect(400);
+
+    // Valid booking 09:00-10:00
+    const created = await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2099-12-20',
+        startTime: '09:00',
+        endTime: '10:00',
+      })
+      .expect(201);
+    expect(created.body.status).toBe(BookingStatus.PENDING);
+
+    // Overlapping slot 09:30-10:30 -> 409 Conflict
+    await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2099-12-20',
+        startTime: '09:30',
+        endTime: '10:30',
+      })
+      .expect(409);
+
+    // Adjacent slot 10:00-11:00 -> 201 Allowed
+    await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2099-12-20',
+        startTime: '10:00',
+        endTime: '11:00',
+      })
+      .expect(201);
+
+    // Cancelled slot 14:00-15:00 does NOT block 14:00-15:00 -> 201 Allowed
+    await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2099-12-20',
+        startTime: '14:00',
+        endTime: '15:00',
+      })
+      .expect(201);
+
+    // PATRON cannot view all bookings; LIBRARIAN can
+    await request(app.getHttpServer())
+      .get('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .expect(403);
+
+    const adminList = await request(app.getHttpServer())
+      .get('/bookings')
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .expect(200);
+    expect(adminList.body.length).toBeGreaterThanOrEqual(4);
+  });
+});

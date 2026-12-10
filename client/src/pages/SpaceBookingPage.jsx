@@ -1,11 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
-const SPACE_OPTIONS = [
-  'Quiet Study Room',
-  'Group Discussion Room',
-  'Computer Workstation',
-];
+const API_URL = import.meta.env.VITE_API_URL;
 
 function getTodayLocalIso() {
   const now = new Date();
@@ -15,24 +11,88 @@ function getTodayLocalIso() {
   return `${year}-${month}-${day}`;
 }
 
+function formatBookingDate(dateValue) {
+  if (!dateValue) {
+    return '';
+  }
+  return String(dateValue).slice(0, 10);
+}
+
 export default function SpaceBookingPage() {
-  const { user } = useAuth();
+  const { token } = useAuth();
   const todayIso = getTodayLocalIso();
 
-  const [space, setSpace] = useState('');
+  const [spaces, setSpaces] = useState([]);
+  const [spacesLoading, setSpacesLoading] = useState(true);
+  const [spacesError, setSpacesError] = useState(null);
+  const [spacesRetry, setSpacesRetry] = useState(0);
+
+  const [spaceId, setSpaceId] = useState('');
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
 
   const [fieldErrors, setFieldErrors] = useState({});
-  const [submittedRequest, setSubmittedRequest] = useState(null);
+  const [submitError, setSubmitError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [createdBooking, setCreatedBooking] = useState(null);
+
+  useEffect(() => {
+    if (!API_URL) {
+      setSpacesLoading(false);
+      setSpacesError('VITE_API_URL is not configured.');
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function fetchSpaces() {
+      setSpacesLoading(true);
+      setSpacesError(null);
+
+      try {
+        const response = await fetch(`${API_URL}/bookings/spaces`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            `Unable to load study spaces (status ${response.status}).`,
+          );
+        }
+
+        const data = await response.json();
+        setSpaces(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          return;
+        }
+        setSpacesError(
+          err.message || 'An unexpected error occurred while loading spaces.',
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setSpacesLoading(false);
+        }
+      }
+    }
+
+    fetchSpaces();
+
+    return () => {
+      controller.abort();
+    };
+  }, [token, spacesRetry]);
 
   const validateForm = () => {
     const errors = {};
     const currentToday = getTodayLocalIso();
 
-    if (!space) {
-      errors.space = 'Please select a library space.';
+    if (!spaceId) {
+      errors.spaceId = 'Please select a library space.';
     }
 
     if (!date) {
@@ -54,9 +114,10 @@ export default function SpaceBookingPage() {
     return errors;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    setSubmittedRequest(null);
+    setSubmitError(null);
+    setCreatedBooking(null);
 
     const errors = validateForm();
     setFieldErrors(errors);
@@ -64,22 +125,71 @@ export default function SpaceBookingPage() {
       return;
     }
 
-    setSubmittedRequest({
-      space,
-      date,
-      startTime,
-      endTime,
-      requestedBy: user?.name || user?.email || 'Authenticated Patron',
-    });
+    if (!API_URL) {
+      setSubmitError('VITE_API_URL is not configured.');
+      return;
+    }
+
+    if (submitting) {
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const response = await fetch(`${API_URL}/bookings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          spaceId,
+          date,
+          startTime,
+          endTime,
+        }),
+      });
+
+      const payload = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const apiMessage = Array.isArray(payload.message)
+          ? payload.message.join(' ')
+          : payload.message;
+
+        if (response.status === 409) {
+          setSubmitError(
+            apiMessage ||
+              'This time slot conflicts with an existing booking. Please choose a different time or space.',
+          );
+        } else {
+          setSubmitError(
+            apiMessage ||
+              `Unable to create booking (status ${response.status}).`,
+          );
+        }
+        return;
+      }
+
+      setCreatedBooking(payload);
+    } catch {
+      setSubmitError(
+        'Network error while submitting your space booking request.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleReset = () => {
-    setSpace('');
+    setSpaceId('');
     setDate('');
     setStartTime('');
     setEndTime('');
     setFieldErrors({});
-    setSubmittedRequest(null);
+    setSubmitError(null);
+    setCreatedBooking(null);
   };
 
   return (
@@ -89,30 +199,42 @@ export default function SpaceBookingPage() {
           Space Booking
         </h1>
         <p className="form-subtitle">
-          Request a study room or computer workstation at LibraryHub.
+          Reserve an active study room or computer workstation at LibraryHub.
         </p>
 
-        <div className="form-alert form-alert-info" role="note">
-          <strong>Backend Integration Notice:</strong> The current backend API
-          does not yet expose a space-booking endpoint. Submitting this form
-          validates your request client-side only and does not store a
-          reservation on the server.
-        </div>
+        {spacesError && (
+          <div className="form-alert form-alert-error" role="alert">
+            <span>{spacesError}</span>{' '}
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setSpacesRetry((count) => count + 1)}
+            >
+              Retry Spaces
+            </button>
+          </div>
+        )}
 
-        {submittedRequest && (
+        {submitError && (
+          <div className="form-alert form-alert-error" role="alert">
+            {submitError}
+          </div>
+        )}
+
+        {createdBooking && (
           <div className="form-alert form-alert-success" role="status">
-            <p className="alert-heading">
-              Booking request validated (pending backend integration)
-            </p>
+            <p className="alert-heading">Space booking confirmed</p>
             <p className="alert-body">
-              <strong>Space:</strong> {submittedRequest.space} &middot;{' '}
-              <strong>Date:</strong> {submittedRequest.date} &middot;{' '}
-              <strong>Time:</strong> {submittedRequest.startTime} &ndash;{' '}
-              {submittedRequest.endTime}
+              <strong>Space:</strong>{' '}
+              {createdBooking.space?.name || 'Library Space'} &middot;{' '}
+              <strong>Date:</strong>{' '}
+              {formatBookingDate(createdBooking.bookingDate)} &middot;{' '}
+              <strong>Time:</strong> {createdBooking.startTime} &ndash;{' '}
+              {createdBooking.endTime}
             </p>
             <p className="alert-note">
-              Requested by {submittedRequest.requestedBy}. This request has not
-              been persisted because no server booking endpoint exists yet.
+              Booking ID: {createdBooking.id} &middot; Status:{' '}
+              <strong>{createdBooking.status}</strong>
             </p>
           </div>
         )}
@@ -125,20 +247,24 @@ export default function SpaceBookingPage() {
             <select
               id="booking-space"
               className="select-input"
-              value={space}
-              onChange={(event) => setSpace(event.target.value)}
+              value={spaceId}
+              onChange={(event) => setSpaceId(event.target.value)}
+              disabled={spacesLoading && spaces.length === 0}
               required
             >
-              <option value="">Select a space...</option>
-              {SPACE_OPTIONS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
+              <option value="">
+                {spacesLoading ? 'Loading spaces...' : 'Select a space...'}
+              </option>
+              {spaces.map((space) => (
+                <option key={space.id} value={space.id}>
+                  {space.name}
+                  {space.capacity ? ` (Capacity: ${space.capacity})` : ''}
                 </option>
               ))}
             </select>
-            {fieldErrors.space && (
+            {fieldErrors.spaceId && (
               <p className="field-error" role="alert">
-                {fieldErrors.space}
+                {fieldErrors.spaceId}
               </p>
             )}
           </div>
@@ -204,13 +330,18 @@ export default function SpaceBookingPage() {
           </div>
 
           <div className="form-actions-row">
-            <button type="submit" className="button button-primary">
-              Submit Booking Request
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={submitting || spacesLoading}
+            >
+              {submitting ? 'Submitting Booking...' : 'Submit Booking Request'}
             </button>
             <button
               type="button"
               className="button button-secondary"
               onClick={handleReset}
+              disabled={submitting}
             >
               Reset
             </button>

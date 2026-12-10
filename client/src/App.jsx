@@ -1,8 +1,11 @@
 import { Link, Route, Routes } from 'react-router-dom';
+import AdminRoute from './components/AdminRoute';
 import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { ReadingListProvider } from './context/ReadingListContext';
+import AdminBookingsPage from './pages/AdminBookingsPage';
+import AdminBorrowRequestsPage from './pages/AdminBorrowRequestsPage';
 import BookDetail from './pages/BookDetail';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
@@ -47,6 +50,22 @@ export default function App() {
                     <ProtectedRoute>
                       <SpaceBookingPage />
                     </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/borrow-requests"
+                  element={
+                    <AdminRoute>
+                      <AdminBorrowRequestsPage />
+                    </AdminRoute>
+                  }
+                />
+                <Route
+                  path="/admin/bookings"
+                  element={
+                    <AdminRoute>
+                      <AdminBookingsPage />
+                    </AdminRoute>
                   }
                 />
                 <Route path="*" element={<NotFoundPage />} />

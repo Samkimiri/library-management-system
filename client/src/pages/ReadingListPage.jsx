@@ -1,10 +1,87 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useReadingList } from '../context/ReadingListContext';
 
+const API_URL = import.meta.env.VITE_API_URL;
+
 export default function ReadingListPage() {
   const { readingList, removeBook, clearList } = useReadingList();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, token, user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const [submittedRequest, setSubmittedRequest] = useState(null);
+
+  const handleSubmitBorrowRequest = async () => {
+    setSubmitError(null);
+    setSubmittedRequest(null);
+
+    if (!isAuthenticated || !token) {
+      navigate('/login', {
+        state: {
+          from: location,
+          infoMessage:
+            'Please sign in to submit your reading list as a borrow request.',
+        },
+      });
+      return;
+    }
+
+    if (readingList.length === 0 || submitting) {
+      return;
+    }
+
+    if (!API_URL) {
+      setSubmitError('VITE_API_URL is not configured.');
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const response = await fetch(`${API_URL}/borrow-requests`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          bookIds: readingList.map((book) => book.id),
+        }),
+      });
+
+      const payload = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const apiMessage = Array.isArray(payload.message)
+          ? payload.message.join(' ')
+          : payload.message;
+        setSubmitError(
+          apiMessage ||
+            `Unable to submit borrow request (status ${response.status}).`,
+        );
+        return;
+      }
+
+      setSubmittedRequest({
+        id: payload.id,
+        status: payload.status || 'PENDING',
+        bookCount: Array.isArray(payload.books)
+          ? payload.books.length
+          : readingList.length,
+      });
+      clearList();
+    } catch {
+      setSubmitError(
+        'Network error while submitting your borrow request. Your reading list was preserved.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <section aria-labelledby="reading-list-heading">
@@ -15,8 +92,8 @@ export default function ReadingListPage() {
           </h1>
           <p className="catalog-subtitle">
             {isAuthenticated && user?.name
-              ? `Saved titles for ${user.name}. Stored locally in this browser.`
-              : 'Saved titles in your browser reading list. Sign in to merge them into your browser account list.'}
+              ? `Saved titles for ${user.name}. Submit them together as a borrow request when ready.`
+              : 'Saved titles in your browser reading list. Sign in to submit a borrow request.'}
           </p>
         </div>
 
@@ -25,16 +102,47 @@ export default function ReadingListPage() {
             Back to Catalog
           </Link>
           {readingList.length > 0 && (
-            <button
-              type="button"
-              className="button button-danger"
-              onClick={clearList}
-            >
-              Clear Reading List
-            </button>
+            <>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={handleSubmitBorrowRequest}
+                disabled={submitting}
+              >
+                {submitting
+                  ? 'Submitting Borrow Request...'
+                  : 'Submit Borrow Request'}
+              </button>
+              <button
+                type="button"
+                className="button button-danger"
+                onClick={clearList}
+                disabled={submitting}
+              >
+                Clear Reading List
+              </button>
+            </>
           )}
         </div>
       </div>
+
+      {submitError && (
+        <div className="form-alert form-alert-error" role="alert">
+          {submitError}
+        </div>
+      )}
+
+      {submittedRequest && (
+        <div className="form-alert form-alert-success" role="status">
+          <p className="alert-heading">Borrow request submitted</p>
+          <p className="alert-body">
+            Request <strong>{submittedRequest.id}</strong> for{' '}
+            <strong>{submittedRequest.bookCount}</strong>{' '}
+            {submittedRequest.bookCount === 1 ? 'book' : 'books'} has been
+            created with status <strong>{submittedRequest.status}</strong>.
+          </p>
+        </div>
+      )}
 
       {readingList.length === 0 ? (
         <section className="status-card" aria-live="polite">
@@ -96,6 +204,7 @@ export default function ReadingListPage() {
                         type="button"
                         className="button-chip button-chip-danger"
                         onClick={() => removeBook(book.id)}
+                        disabled={submitting}
                       >
                         Remove
                       </button>

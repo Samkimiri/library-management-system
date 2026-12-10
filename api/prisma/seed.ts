@@ -17,6 +17,13 @@ interface BookSeed {
   genreName: string;
 }
 
+interface SpaceSeed {
+  name: string;
+  description: string;
+  capacity: number;
+  isActive: boolean;
+}
+
 const genresData: GenreSeed[] = [
   {
     name: 'Fiction',
@@ -192,6 +199,30 @@ const booksData: BookSeed[] = [
   },
 ];
 
+const spacesData: SpaceSeed[] = [
+  {
+    name: 'Quiet Study Room',
+    description:
+      'Enclosed quiet study room designed for focused individual reading and research.',
+    capacity: 4,
+    isActive: true,
+  },
+  {
+    name: 'Group Discussion Room',
+    description:
+      'Collaborative study room equipped with a shared table for group projects.',
+    capacity: 8,
+    isActive: true,
+  },
+  {
+    name: 'Computer Workstation',
+    description:
+      'Dedicated desktop workstation for catalog research and academic software.',
+    capacity: 1,
+    isActive: true,
+  },
+];
+
 async function main(): Promise<void> {
   const genreIdsByName = new Map<string, string>();
 
@@ -235,8 +266,25 @@ async function main(): Promise<void> {
     });
   }
 
+  for (const space of spacesData) {
+    await prisma.space.upsert({
+      where: { name: space.name },
+      update: {
+        description: space.description,
+        capacity: space.capacity,
+        isActive: space.isActive,
+      },
+      create: {
+        name: space.name,
+        description: space.description,
+        capacity: space.capacity,
+        isActive: space.isActive,
+      },
+    });
+  }
+
   console.log(
-    `Seed completed: upserted ${genresData.length} genres and ${booksData.length} books.`,
+    `Seed completed: upserted ${genresData.length} genres, ${booksData.length} books, and ${spacesData.length} spaces.`,
   );
 }
 
