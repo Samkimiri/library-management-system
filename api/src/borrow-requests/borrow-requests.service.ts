@@ -93,6 +93,15 @@ export class BorrowRequestsService {
     }
 
     if (
+      existing.status === BorrowStatus.BORROWED &&
+      updateDto.status === BorrowStatus.PENDING
+    ) {
+      throw new BadRequestException(
+        'Cannot transition a BORROWED borrow request back to PENDING',
+      );
+    }
+
+    if (
       updateDto.returnedAt !== undefined &&
       updateDto.status !== BorrowStatus.RETURNED
     ) {

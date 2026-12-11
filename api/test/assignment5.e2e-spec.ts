@@ -1,7 +1,8 @@
 import 'dotenv/config';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
-import { BookingStatus, BorrowStatus, Role } from '@prisma/client';
+import { BookingStatus, BorrowStatus, Prisma, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -385,6 +386,8 @@ function createAssignment5MockPrisma(
 
 describe('Assignment 5 Borrow Tracking & Bookings (e2e)', () => {
   let app: INestApplication<App>;
+  let mockPrisma: ReturnType<typeof createAssignment5MockPrisma>;
+  let jwtService: JwtService;
   let patronToken: string;
   let librarianToken: string;
 
@@ -392,7 +395,7 @@ describe('Assignment 5 Borrow Tracking & Bookings (e2e)', () => {
     process.env.JWT_SECRET ??= 'e2e-assignment5-secret';
     const patronHash = await bcrypt.hash('PatronPass123!', 10);
     const librarianHash = await bcrypt.hash('LibrarianPass123!', 10);
-    const mockPrisma = createAssignment5MockPrisma(patronHash, librarianHash);
+    mockPrisma = createAssignment5MockPrisma(patronHash, librarianHash);
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -404,6 +407,7 @@ describe('Assignment 5 Borrow Tracking & Bookings (e2e)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
     await app.init();
+    jwtService = app.get(JwtService);
 
     const patronLogin = await request(app.getHttpServer())
       .post('/auth/login')
@@ -751,5 +755,123 @@ describe('Assignment 5 Borrow Tracking & Bookings (e2e)', () => {
         endTime: '16:00',
       })
       .expect(201);
+  });
+
+  it('rejects missing, malformed, wrong-secret, expired, and incomplete-claim JWTs at HTTP level', async () => {
+    // Missing Authorization header
+    await request(app.getHttpServer()).get('/bookings/spaces').expect(401);
+
+    // Malformed token
+    await request(app.getHttpServer())
+      .get('/bookings/spaces')
+      .set('Authorization', 'Bearer not-a-valid-jwt')
+      .expect(401);
+
+    // Invalid signature
+    const wrongSecretToken = await jwtService.signAsync(
+      { sub: 'user-patron-1', email: 'patron@example.com', role: Role.PATRON },
+      { secret: 'wrong-e2e-test-secret' },
+    );
+    await request(app.getHttpServer())
+      .get('/bookings/spaces')
+      .set('Authorization', `Bearer ${wrongSecretToken}`)
+      .expect(401);
+
+    // Expired JWT
+    const expiredToken = await jwtService.signAsync(
+      { sub: 'user-patron-1', email: 'patron@example.com', role: Role.PATRON },
+      { expiresIn: -10 },
+    );
+    await request(app.getHttpServer())
+      .get('/bookings/spaces')
+      .set('Authorization', `Bearer ${expiredToken}`)
+      .expect(401);
+
+    // Missing required claims inside otherwise validly signed JWT
+    const incompleteClaimsToken = await jwtService.signAsync({
+      sub: 'user-patron-1',
+    });
+    await request(app.getHttpServer())
+      .get('/bookings/spaces')
+      .set('Authorization', `Bearer ${incompleteClaimsToken}`)
+      .expect(401);
+  });
+
+  it('maps transient Prisma errors to HTTP 503 and keeps non-transient Prisma errors as HTTP 500 via global APP_FILTER', async () => {
+    const loggerSpy = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const originalFindMany = mockPrisma.space.findMany;
+    const originalTransaction = mockPrisma.$transaction;
+
+    try {
+      // Simulated transient P1001 on GET /bookings/spaces -> 503 Service Unavailable
+      mockPrisma.space.findMany = () =>
+        Promise.reject(
+          new Prisma.PrismaClientKnownRequestError(
+            'Simulated P1001 unreachable DB',
+            { code: 'P1001', clientVersion: '6.19.3' },
+          ),
+        );
+
+      const p1001Res = await request(app.getHttpServer())
+        .get('/bookings/spaces')
+        .set('Authorization', `Bearer ${patronToken}`)
+        .expect(503);
+      expect(p1001Res.body).toEqual({
+        statusCode: 503,
+        error: 'Service Unavailable',
+        message:
+          'Database temporarily unavailable. Please retry your request shortly.',
+      });
+
+      // Simulated transient P2028 on POST /bookings -> 503 Service Unavailable
+      mockPrisma.$transaction = () =>
+        Promise.reject(
+          new Prisma.PrismaClientKnownRequestError(
+            'Transaction API error: expired',
+            { code: 'P2028', clientVersion: '6.19.3', meta: { modelName: 'Booking' } },
+          ),
+        );
+
+      const p2028Res = await request(app.getHttpServer())
+        .post('/bookings')
+        .set('Authorization', `Bearer ${patronToken}`)
+        .send({
+          spaceId: 'space-1',
+          date: '2099-12-21',
+          startTime: '09:00',
+          endTime: '10:00',
+        })
+        .expect(503);
+      expect(p2028Res.body).toEqual({
+        statusCode: 503,
+        error: 'Service Unavailable',
+        message:
+          'Database temporarily unavailable. Please retry your request shortly.',
+      });
+
+      // Simulated non-transient PrismaClientKnownRequestError (P2003) -> 500 Internal Server Error
+      mockPrisma.space.findMany = () =>
+        Promise.reject(
+          new Prisma.PrismaClientKnownRequestError(
+            'Foreign key error',
+            { code: 'P2003', clientVersion: '6.19.3' },
+          ),
+        );
+
+      const p2003Res = await request(app.getHttpServer())
+        .get('/bookings/spaces')
+        .set('Authorization', `Bearer ${patronToken}`)
+        .expect(500);
+      expect(p2003Res.body).toEqual({
+        statusCode: 500,
+        message: 'Internal server error',
+      });
+    } finally {
+      mockPrisma.space.findMany = originalFindMany;
+      mockPrisma.$transaction = originalTransaction;
+      loggerSpy.mockRestore();
+    }
   });
 });

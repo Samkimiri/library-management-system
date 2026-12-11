@@ -189,42 +189,88 @@ describe('BookingsService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
-  it('does not convert transient connectivity or transaction timeout errors (P2028/P1017) into 409 Conflict', async () => {
-    const txTimeout = new Prisma.PrismaClientKnownRequestError(
-      'Transaction API error: Transaction already closed',
-      {
-        code: 'P2028',
-        clientVersion: '6.19.3',
-      },
-    );
-    mockPrisma.$transaction.mockRejectedValueOnce(txTimeout);
+  it('does not convert transient connectivity or transaction timeout errors (P1001/P1017/P2024/P2028) into 409 Conflict', async () => {
+    for (const code of ['P1001', 'P1017', 'P2024', 'P2028']) {
+      const transientError = new Prisma.PrismaClientKnownRequestError(
+        `Simulated transient Prisma error ${code}`,
+        {
+          code,
+          clientVersion: '6.19.3',
+        },
+      );
+      mockPrisma.$transaction.mockRejectedValueOnce(transientError);
 
-    await expect(
+      await expect(
+        service.create('u1', {
+          spaceId: 's1',
+          date: futureDate,
+          startTime: '11:00',
+          endTime: '12:00',
+        }),
+      ).rejects.toMatchObject({ code });
+    }
+  });
+
+  it('handles two concurrent overlapping booking submissions deterministically (one succeeds, competing request gets 409 Conflict)', async () => {
+    const space = {
+      id: 's1',
+      name: 'Quiet Study Room',
+      capacity: 4,
+      isActive: true,
+    };
+    mockTx.space.findUnique.mockResolvedValue(space);
+    mockTx.booking.findFirst.mockResolvedValue(null);
+    const created = {
+      id: 'bk-concurrent-1',
+      userId: 'u1',
+      spaceId: 's1',
+      status: BookingStatus.PENDING,
+      startTime: '12:00',
+      endTime: '13:00',
+      user: {
+        id: 'u1',
+        name: 'Patron One',
+        email: 'patron1@example.com',
+        role: 'PATRON',
+      },
+    };
+    mockTx.booking.create.mockResolvedValueOnce(created);
+
+    // First concurrent call commits inside $transaction; second concurrent call hits P2034 write conflict
+    mockPrisma.$transaction
+      .mockImplementationOnce(
+        async (callback: (tx: typeof mockTx) => Promise<unknown>) =>
+          callback(mockTx),
+      )
+      .mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Write conflict', {
+          code: 'P2034',
+          clientVersion: '6.19.3',
+        }),
+      );
+
+    const outcomes = await Promise.allSettled([
       service.create('u1', {
         spaceId: 's1',
         date: futureDate,
-        startTime: '11:00',
-        endTime: '12:00',
+        startTime: '12:00',
+        endTime: '13:00',
       }),
-    ).rejects.toMatchObject({ code: 'P2028' });
-
-    const connClosed = new Prisma.PrismaClientKnownRequestError(
-      'Server has closed the connection.',
-      {
-        code: 'P1017',
-        clientVersion: '6.19.3',
-      },
-    );
-    mockPrisma.$transaction.mockRejectedValueOnce(connClosed);
-
-    await expect(
-      service.create('u1', {
+      service.create('u2', {
         spaceId: 's1',
         date: futureDate,
-        startTime: '11:00',
-        endTime: '12:00',
+        startTime: '12:00',
+        endTime: '13:00',
       }),
-    ).rejects.toMatchObject({ code: 'P1017' });
+    ]);
+
+    const fulfilled = outcomes.filter((o) => o.status === 'fulfilled');
+    const rejected = outcomes.filter((o) => o.status === 'rejected');
+
+    expect(fulfilled).toHaveLength(1);
+    expect(fulfilled[0].value).toEqual({ ...created, space });
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(ConflictException);
   });
 
   it('rejects past dates, invalid calendar dates, and endTime <= startTime', async () => {
