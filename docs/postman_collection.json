@@ -141,8 +141,18 @@
       "name": "Genres",
       "item": [
         {
-          "name": "Create Genre",
+          "name": "Create Genre (LIBRARIAN)",
           "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "POST",
             "header": [
               {
@@ -163,7 +173,7 @@
                 "genres"
               ]
             },
-            "description": "Creates a new genre (description is optional)."
+            "description": "Creates a new genre (description is optional). Requires LIBRARIAN JWT (401 unauthenticated, 403 PATRON)."
           }
         },
         {
@@ -202,8 +212,18 @@
           }
         },
         {
-          "name": "Update Genre",
+          "name": "Update Genre (LIBRARIAN)",
           "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "PATCH",
             "header": [
               {
@@ -225,12 +245,22 @@
                 "{{genreId}}"
               ]
             },
-            "description": "Partially updates an existing genre."
+            "description": "Partially updates an existing genre. Requires LIBRARIAN JWT (401 unauthenticated, 403 PATRON)."
           }
         },
         {
-          "name": "Delete Genre",
+          "name": "Delete Genre (LIBRARIAN)",
           "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "DELETE",
             "header": [],
             "url": {
@@ -243,7 +273,7 @@
                 "{{genreId}}"
               ]
             },
-            "description": "Deletes a genre when no books reference it (restricted if books exist)."
+            "description": "Deletes a genre when no books reference it (restricted if books exist). Requires LIBRARIAN JWT (401 unauthenticated, 403 PATRON)."
           }
         }
       ]

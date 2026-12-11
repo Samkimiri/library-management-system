@@ -135,12 +135,24 @@ Once the backend service starts:
 
 ---
 
-## D. Post-Deployment Smoke Tests
+## D. Production Access Baseline & Post-Deployment Smoke Tests
+
+### Production Access & Security Baseline
+
+- **Public Read Endpoints:** `GET /health`, `GET /genres`, `GET /genres/:id`, `GET /books`, `GET /books/:id`
+- **Authenticated Patron Endpoints (`JwtAuthGuard`):** `POST /borrow-requests`, `GET /bookings/spaces`, `GET /bookings/availability`, `POST /bookings`
+- **Librarian-Only Endpoints (`JwtAuthGuard` + `RolesGuard` + `@Roles(Role.LIBRARIAN)`):**
+  - `POST /genres`, `PATCH /genres/:id`, `DELETE /genres/:id` (`401` unauthenticated, `403` `PATRON`)
+  - `POST /books`, `PATCH /books/:id`, `DELETE /books/:id` (`401` unauthenticated, `403` `PATRON`)
+  - `GET /borrow-requests`, `PATCH /borrow-requests/:id/status`
+  - `GET /bookings`, `PATCH /bookings/:id/status`
+
+### Smoke Test Checklist
 
 Execute these end-to-end verification steps against the deployed frontend and backend URLs (removing temporary test records afterward if needed):
 
 1. **Health Check:** `GET https://<pending-backend-url>/health` returns `200 OK` (`status: "ok"`).
-2. **Book Catalog (Public):** Open `/` on the deployed frontend; verify genres and books load, debounced search works, genre filtering works, and `/books/:id` renders full details.
+2. **Book & Genre Catalog Reads (Public):** Open `/` on the deployed frontend and verify `GET /genres`, `GET /genres/:id`, `GET /books`, and `/books/:id` succeed without authentication, including debounced search and genre filtering.
 3. **Authentication:**
    - Register a temporary `PATRON` account via `/register` -> confirms redirect to `/login` without auto-issuing a token.
    - Log in via `/login` -> confirms JWT storage and authenticated navbar links.
@@ -154,4 +166,8 @@ Execute these end-to-end verification steps against the deployed frontend and ba
 7. **Librarian Booking Administration:**
    - Open `/admin/bookings` as `LIBRARIAN`, confirm the test booking (`CONFIRMED`), then cancel it (`CANCELLED`).
    - Return to `/space-booking` and verify the cancelled slot is selectable again.
-8. **Role Protection Check:** Log back in as `PATRON` and confirm `/admin/borrow-requests` and `/admin/bookings` are blocked in both UI navigation and backend API responses (`HTTP 403`).
+8. **Genre Write Authorization (`401` / `403` / `LIBRARIAN`):**
+   - Confirm unauthenticated `POST /genres`, `PATCH /genres/:id`, and `DELETE /genres/:id` return `HTTP 401`.
+   - Confirm authenticated `PATRON` `POST /genres`, `PATCH /genres/:id`, and `DELETE /genres/:id` return `HTTP 403`.
+   - Confirm authenticated `LIBRARIAN` can create (`201`), update (`200`), and delete (`200`) a temporary test genre (cleaning it up afterward).
+9. **Patron Admin-Route Restriction:** Log back in as `PATRON` and confirm `/admin/borrow-requests` and `/admin/bookings` are blocked in both UI navigation and backend API responses (`HTTP 403`).

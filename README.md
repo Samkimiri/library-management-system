@@ -65,14 +65,14 @@ This project aligns with **United Nations Sustainable Development Goal 4 (Qualit
 | Role | Registration & Assignment | Core Capabilities |
 | :--- | :--- | :--- |
 | **`PATRON`** | Assigned automatically on `POST /auth/register` (self-registration as `LIBRARIAN` is blocked) | Browse/search catalog, manage reading list, submit borrow requests from reading list, view study-space weekly availability, create hourly study-space bookings |
-| **`LIBRARIAN`** | Promoted directly in the database (cannot be self-assigned via registration) | All `PATRON` capabilities plus create/update/delete books, view and transition all borrow requests (calculating late fines on return), view all space bookings, and confirm or cancel bookings |
+| **`LIBRARIAN`** | Promoted directly in the database (cannot be self-assigned via registration) | All `PATRON` capabilities plus create/update/delete genres and books, view and transition all borrow requests (calculating late fines on return), view all space bookings, and confirm or cancel bookings |
 
 ---
 
 ## Key Features
 
 - **User Registration & JWT Authentication:** Registration validates input, hashes passwords with `bcrypt`, assigns `PATRON`, and blocks duplicate accounts. Login issues a signed JWT (`1h` expiry) without returning password hashes.
-- **Book & Genre Management:** Full CRUD endpoints for genres (`Genre`) and librarian-protected write endpoints for books (`Book`).
+- **Book & Genre Management:** Public read endpoints (`GET /genres`, `GET /genres/:id`, `GET /books`, `GET /books/:id`) with librarian-protected write endpoints (`POST`, `PATCH`, `DELETE`) for both `Genre` and `Book`.
 - **Search, Filtering & Pagination:** Case-insensitive search across book `title` and `author`, dynamic `genreId` filtering, and server-side `page`/`limit` pagination (`skip`/`take`) with debounced (`350ms`) frontend input.
 - **Reading List & Local Persistence:** Context + `useReducer` reading list persisted in `localStorage` (`libraryhub_reading_list` for guests, scoped storage per authenticated user) with automatic guest-to-account merge on login and `ADD_BOOK`, `REMOVE_BOOK`, and `CLEAR_LIST` actions.
 - **Borrow Requests & Librarian Administration:** Patrons submit multi-book borrow requests; librarians inspect all requests and advance statuses through `PENDING` -> `APPROVED` / `REJECTED` -> `BORROWED` -> `RETURNED` via `/admin/borrow-requests`.
@@ -342,7 +342,7 @@ A complete Postman Collection v2.1 covering every endpoint below is included at 
 | **Auth** | `POST /auth/register` | Public | Creates `PATRON` user; excludes password from response |
 | **Auth** | `POST /auth/login` | Public | Returns `{ access_token, user }` |
 | **Genres** | `GET /genres`, `GET /genres/:id` | Public | List or inspect genres |
-| **Genres** | `POST /genres`, `PATCH /genres/:id`, `DELETE /genres/:id` | Public *(current controller has no guard)* | Create, update, or delete genres |
+| **Genres** | `POST /genres`, `PATCH /genres/:id`, `DELETE /genres/:id` | `LIBRARIAN` (`JwtAuthGuard` + `RolesGuard`) | Create, update, or delete genres (`401` unauthenticated, `403` `PATRON`) |
 | **Books** | `GET /books`, `GET /books/:id` | Public | Supports `?genreId=&search=&page=&limit=` |
 | **Books** | `POST /books`, `PATCH /books/:id`, `DELETE /books/:id` | `LIBRARIAN` (`JwtAuthGuard` + `RolesGuard`) | Catalog management |
 | **Borrow Requests** | `POST /borrow-requests` | Authenticated (`JwtAuthGuard`) | Submit `{ bookIds: string[] }` |
@@ -357,6 +357,7 @@ A complete Postman Collection v2.1 covering every endpoint below is included at 
 ## Security & Validation Features
 
 - **Password & Token Security:** `bcrypt` salted password hashing, signed JWT verification (`JwtStrategy` rejects missing `sub`/`email`/`role` claims, invalid signatures, or expired tokens), and non-privileged `PATRON` default registration.
+- **Role-Based Access Control (`JwtAuthGuard` + `RolesGuard`):** Public catalog reads (`GET /genres`, `GET /genres/:id`, `GET /books`, `GET /books/:id`) require no authentication, whereas write operations on genres and books (`POST`, `PATCH`, `DELETE`) along with librarian borrow-request and booking administration routes enforce `@Roles(Role.LIBRARIAN)`—returning `HTTP 401` for unauthenticated requests and `HTTP 403` for authenticated `PATRON` requests.
 - **Request Validation:** Global `ValidationPipe({ whitelist: true })` strips undeclared request body properties across all controllers.
 - **Environment-Driven CORS:** `cors.config.ts` validates comma-separated `CORS_ORIGIN` values, handles preflight `OPTIONS` requests, and blocks wildcard/unconfigured origins in production.
 - **Concurrency & Transient Fault Handling:** `BookingsService.create()` executes inside a `Prisma.TransactionIsolationLevel.Serializable` transaction (`maxWait: 10000`, `timeout: 20000`) to catch overlapping bookings and `P2034`/`40001` serialization conflicts (`409 Conflict`). Global `PrismaExceptionFilter` maps transient Neon connectivity failures (`P1001`, `P1002`, `P1008`, `P1017`, `P2024`, `P2028`, `PrismaClientInitializationError`) to retryable `HTTP 503` without logging secrets, query strings, or PII.
@@ -372,8 +373,8 @@ Verification combines automated test suites (using mocked dependencies where not
 | :--- | :--- | :--- |
 | **Frontend Automated Tests (`client`)** | Vitest + React Testing Library (`AuthContext`, `ProtectedRoute`/`AdminRoute`, `ReadingListContext`, `WeeklyBookingCalendar`, `SpaceBookingPage`, `AdminBookingsPage`; mocked `fetch` & `localStorage`) | **6/6 files, 24/24 tests passing** (`0` failed, `0` skipped) |
 | **Frontend Production Build (`client`)** | `vite build` | **PASS** (`40` modules transformed) |
-| **Backend Typecheck & Lint (`api`)** | `npx tsc --noEmit` & `npm run lint` (`oxlint`) | **PASS** (`0` TS errors; `0` lint warnings/errors across `55` files) |
-| **Backend Unit Tests (`api`)** | Jest mocked dependencies (Auth/JWT, Genres, Books, BorrowRequests, FineCalculator, Bookings, PrismaExceptionFilter) | **12/12 suites, 76/76 tests passing** |
+| **Backend Typecheck & Lint (`api`)** | `npx tsc --noEmit` & `npm run lint` (`oxlint`) | **PASS** (`0` TS errors; `0` lint warnings/errors across `56` files) |
+| **Backend Unit Tests (`api`)** | Jest mocked dependencies (Auth/JWT, Genres, Books, BorrowRequests, FineCalculator, Bookings, PrismaExceptionFilter) | **13/13 suites, 79/79 tests passing** |
 | **Backend E2E Tests (`api`)** | Supertest + NestJS app with **mocked `PrismaService`** (`app`, `assignment2`, `assignment5`) | **3/3 suites, 11/11 tests passing** |
 | **Backend Production Build (`api`)** | `prisma generate && nest build` | **PASS** |
 | **Live Neon API & Chrome Browser Checks (Phase 3)** | Live NestJS API + Neon `library_db` + Chrome DevTools verification (calendar navigation, slot selection, overlap `409`, librarian confirm/cancel, `PATRON` restriction, baseline cleanup) | **PASS** (completed in Phase 3 prior to Phase 4 test additions) |

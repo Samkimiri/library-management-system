@@ -449,32 +449,48 @@ describe('Assignment 2 Backend Core (e2e)', () => {
     librarianToken = librarianLogin.body.access_token as string;
   });
 
-  it('supports Genre CRUD with DTO validation and conflict/not-found handling', async () => {
+  it('supports public Genre GET and enforces LIBRARIAN-only Genre mutations with validation and error handling', async () => {
     await request(app.getHttpServer())
       .post('/genres')
+      .send({ name: 'Unauthenticated Genre' })
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .post('/genres')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({ name: 'Patron Genre' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/genres')
+      .set('Authorization', `Bearer ${librarianToken}`)
       .send({ name: '' })
       .expect(400);
 
     const sciFi = await request(app.getHttpServer())
       .post('/genres')
+      .set('Authorization', `Bearer ${librarianToken}`)
       .send({ name: 'Science Fiction', description: 'Sci-fi books' })
       .expect(201);
     genreSciFiId = sciFi.body.id as string;
 
     const history = await request(app.getHttpServer())
       .post('/genres')
+      .set('Authorization', `Bearer ${librarianToken}`)
       .send({ name: 'History', description: 'History books' })
       .expect(201);
     genreHistoryId = history.body.id as string;
 
     const tempGenre = await request(app.getHttpServer())
       .post('/genres')
+      .set('Authorization', `Bearer ${librarianToken}`)
       .send({ name: 'Temporary Genre' })
       .expect(201);
     tempGenreId = tempGenre.body.id as string;
 
     await request(app.getHttpServer())
       .post('/genres')
+      .set('Authorization', `Bearer ${librarianToken}`)
       .send({ name: 'History' })
       .expect(409);
 
@@ -490,15 +506,48 @@ describe('Assignment 2 Backend Core (e2e)', () => {
       .get('/genres/does-not-exist')
       .expect(404);
 
+    await request(app.getHttpServer())
+      .patch(`/genres/${tempGenreId}`)
+      .send({ description: 'Unauthorized update' })
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .patch(`/genres/${tempGenreId}`)
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({ description: 'Patron update' })
+      .expect(403);
+
     const patchRes = await request(app.getHttpServer())
       .patch(`/genres/${tempGenreId}`)
+      .set('Authorization', `Bearer ${librarianToken}`)
       .send({ description: 'Updated description' })
       .expect(200);
     expect(patchRes.body.description).toBe('Updated description');
 
     await request(app.getHttpServer())
+      .patch('/genres/does-not-exist')
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({ description: 'Missing genre' })
+      .expect(404);
+
+    await request(app.getHttpServer())
       .delete(`/genres/${tempGenreId}`)
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .delete(`/genres/${tempGenreId}`)
+      .set('Authorization', `Bearer ${patronToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete(`/genres/${tempGenreId}`)
+      .set('Authorization', `Bearer ${librarianToken}`)
       .expect(200);
+
+    await request(app.getHttpServer())
+      .delete(`/genres/${tempGenreId}`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .expect(404);
   });
 
   it('rejects unauthenticated and PATRON book mutations, but allows LIBRARIAN', async () => {
