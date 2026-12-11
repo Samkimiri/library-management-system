@@ -1,35 +1,69 @@
 {
   "info": {
-    "_postman_id": "a6d7b742-9c2e-4f7a-9b14-2c8d3f6a1e02",
     "name": "Library Management System API",
-    "description": "Postman Collection v2.1 for the Library Management System NestJS backend (Auth, Genres, Books).",
+    "_postman_id": "4e8d2f1a-7b3c-4d91-9e2a-5c6f1a2b3d4e",
+    "description": "Complete Postman Collection v2.1 for the Library Management System (NestJS + Prisma + PostgreSQL) REST API covering Health, Authentication, Genres, Books, Borrow Requests, and Study Space Bookings.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:3000",
-      "type": "string"
+      "value": "http://localhost:3000"
     },
     {
-      "key": "token",
-      "value": "",
-      "type": "string"
+      "key": "accessToken",
+      "value": "REPLACE_WITH_JWT_ACCESS_TOKEN"
     },
     {
       "key": "genreId",
-      "value": "",
-      "type": "string"
+      "value": "REPLACE_WITH_GENRE_ID"
     },
     {
       "key": "bookId",
-      "value": "",
-      "type": "string"
+      "value": "REPLACE_WITH_BOOK_ID"
+    },
+    {
+      "key": "borrowRequestId",
+      "value": "REPLACE_WITH_BORROW_REQUEST_ID"
+    },
+    {
+      "key": "spaceId",
+      "value": "REPLACE_WITH_SPACE_ID"
+    },
+    {
+      "key": "bookingId",
+      "value": "REPLACE_WITH_BOOKING_ID"
+    },
+    {
+      "key": "weekStart",
+      "value": "2026-12-14"
     }
   ],
   "item": [
     {
-      "name": "Auth",
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Lightweight readiness endpoint returning service status and timestamp without database secrets."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Authentication",
       "item": [
         {
           "name": "Register User (PATRON)",
@@ -43,7 +77,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Jane Reader\",\n  \"email\": \"jane.reader@example.com\",\n  \"password\": \"StrongPass123!\"\n}"
+              "raw": "{\n  \"name\": \"Student Patron\",\n  \"email\": \"patron@example.com\",\n  \"password\": \"StrongPassword123!\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/auth/register",
@@ -54,7 +88,8 @@
                 "auth",
                 "register"
               ]
-            }
+            },
+            "description": "Registers a new user with automatic PATRON role assignment. Does not return a JWT or password hash."
           }
         },
         {
@@ -63,15 +98,15 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
                 "exec": [
-                  "if (pm.response.code === 200) {",
-                  "  const data = pm.response.json();",
-                  "  if (data.access_token) {",
-                  "    pm.collectionVariables.set('token', data.access_token);",
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const payload = pm.response.json();",
+                  "  if (payload && payload.access_token) {",
+                  "    pm.collectionVariables.set('accessToken', payload.access_token);",
                   "  }",
                   "}"
-                ]
+                ],
+                "type": "text/javascript"
               }
             }
           ],
@@ -85,7 +120,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"librarian@example.com\",\n  \"password\": \"StrongPass123!\"\n}"
+              "raw": "{\n  \"email\": \"patron@example.com\",\n  \"password\": \"StrongPassword123!\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/auth/login",
@@ -96,7 +131,8 @@
                 "auth",
                 "login"
               ]
-            }
+            },
+            "description": "Authenticates a registered PATRON or LIBRARIAN and returns { access_token, user }. Saves accessToken into collection variables on success."
           }
         }
       ]
@@ -106,22 +142,6 @@
       "item": [
         {
           "name": "Create Genre",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 201) {",
-                  "  const data = pm.response.json();",
-                  "  if (data.id) {",
-                  "    pm.collectionVariables.set('genreId', data.id);",
-                  "  }",
-                  "}"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "POST",
             "header": [
@@ -132,7 +152,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"History\",\n  \"description\": \"Historical analysis, biographies, and world events.\"\n}"
+              "raw": "{\n  \"name\": \"Philosophy\",\n  \"description\": \"Classical and modern philosophy works.\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/genres",
@@ -142,7 +162,8 @@
               "path": [
                 "genres"
               ]
-            }
+            },
+            "description": "Creates a new genre (description is optional)."
           }
         },
         {
@@ -158,11 +179,12 @@
               "path": [
                 "genres"
               ]
-            }
+            },
+            "description": "Lists all genres ordered by name."
           }
         },
         {
-          "name": "Get Genre By ID",
+          "name": "Get Genre by ID",
           "request": {
             "method": "GET",
             "header": [],
@@ -175,7 +197,8 @@
                 "genres",
                 "{{genreId}}"
               ]
-            }
+            },
+            "description": "Retrieves a single genre by ID."
           }
         },
         {
@@ -190,7 +213,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"description\": \"Updated description covering ancient and modern history.\"\n}"
+              "raw": "{\n  \"name\": \"Philosophy & Ethics\",\n  \"description\": \"Updated genre description.\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/genres/{{genreId}}",
@@ -201,7 +224,8 @@
                 "genres",
                 "{{genreId}}"
               ]
-            }
+            },
+            "description": "Partially updates an existing genre."
           }
         },
         {
@@ -218,7 +242,8 @@
                 "genres",
                 "{{genreId}}"
               ]
-            }
+            },
+            "description": "Deletes a genre when no books reference it (restricted if books exist)."
           }
         }
       ]
@@ -227,30 +252,14 @@
       "name": "Books",
       "item": [
         {
-          "name": "Create Book (Librarian Only)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 201) {",
-                  "  const data = pm.response.json();",
-                  "  if (data.id) {",
-                  "    pm.collectionVariables.set('bookId', data.id);",
-                  "  }",
-                  "}"
-                ]
-              }
-            }
-          ],
+          "name": "Create Book (LIBRARIAN)",
           "request": {
             "auth": {
               "type": "bearer",
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{token}}",
+                  "value": "{{accessToken}}",
                   "type": "string"
                 }
               ]
@@ -264,7 +273,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Clean Architecture\",\n  \"author\": \"Robert C. Martin\",\n  \"isbn\": \"9780134494166\",\n  \"totalCopies\": 4,\n  \"genreId\": \"{{genreId}}\",\n  \"description\": \"A craftsman's guide to software structure and design.\",\n  \"publishedYear\": 2017\n}"
+              "raw": "{\n  \"title\": \"Clean Architecture\",\n  \"author\": \"Robert C. Martin\",\n  \"isbn\": \"9780134494166\",\n  \"totalCopies\": 4,\n  \"genreId\": \"{{genreId}}\",\n  \"description\": \"A Craftsman's Guide to Software Structure and Design\",\n  \"publishedYear\": 2017\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/books",
@@ -274,16 +283,17 @@
               "path": [
                 "books"
               ]
-            }
+            },
+            "description": "Creates a book in an existing genre. Requires LIBRARIAN JWT."
           }
         },
         {
-          "name": "Search and Paginate Books",
+          "name": "Get Books (Search, Filter & Pagination)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/books?genreId={{genreId}}&search=clean&page=1&limit=10",
+              "raw": "{{baseUrl}}/books?genreId={{genreId}}&search=dune&page=1&limit=10",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -293,30 +303,27 @@
               "query": [
                 {
                   "key": "genreId",
-                  "value": "{{genreId}}",
-                  "description": "Filter books by genre ID"
+                  "value": "{{genreId}}"
                 },
                 {
                   "key": "search",
-                  "value": "clean",
-                  "description": "Case-insensitive search across book title and author"
+                  "value": "dune"
                 },
                 {
                   "key": "page",
-                  "value": "1",
-                  "description": "1-based page number"
+                  "value": "1"
                 },
                 {
                   "key": "limit",
-                  "value": "10",
-                  "description": "Number of items per page (1-100)"
+                  "value": "10"
                 }
               ]
-            }
+            },
+            "description": "Public catalog listing supporting optional genreId filter, case-insensitive title/author search, and page/limit pagination."
           }
         },
         {
-          "name": "Get Book By ID",
+          "name": "Get Book by ID",
           "request": {
             "method": "GET",
             "header": [],
@@ -329,18 +336,19 @@
                 "books",
                 "{{bookId}}"
               ]
-            }
+            },
+            "description": "Public endpoint returning book details with related genre."
           }
         },
         {
-          "name": "Update Book (Librarian Only)",
+          "name": "Update Book (LIBRARIAN)",
           "request": {
             "auth": {
               "type": "bearer",
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{token}}",
+                  "value": "{{accessToken}}",
                   "type": "string"
                 }
               ]
@@ -354,7 +362,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"totalCopies\": 6,\n  \"description\": \"Updated edition with additional architecture case studies.\"\n}"
+              "raw": "{\n  \"totalCopies\": 6\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/books/{{bookId}}",
@@ -365,18 +373,19 @@
                 "books",
                 "{{bookId}}"
               ]
-            }
+            },
+            "description": "Updates book fields. Requires LIBRARIAN JWT."
           }
         },
         {
-          "name": "Delete Book (Librarian Only)",
+          "name": "Delete Book (LIBRARIAN)",
           "request": {
             "auth": {
               "type": "bearer",
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{token}}",
+                  "value": "{{accessToken}}",
                   "type": "string"
                 }
               ]
@@ -392,7 +401,286 @@
                 "books",
                 "{{bookId}}"
               ]
-            }
+            },
+            "description": "Deletes a book. Requires LIBRARIAN JWT."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Borrow Requests",
+      "item": [
+        {
+          "name": "Create Borrow Request (Authenticated)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookIds\": [\n    \"{{bookId}}\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests"
+              ]
+            },
+            "description": "Creates a multi-book borrow request in PENDING state for the authenticated user."
+          }
+        },
+        {
+          "name": "Get All Borrow Requests (LIBRARIAN)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests"
+              ]
+            },
+            "description": "Lists all patron borrow requests with user and book details. Requires LIBRARIAN JWT."
+          }
+        },
+        {
+          "name": "Update Borrow Request Status (LIBRARIAN)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\",\n  \"dueDate\": \"2026-12-28T00:00:00.000Z\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests/{{borrowRequestId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests",
+                "{{borrowRequestId}}",
+                "status"
+              ]
+            },
+            "description": "Transitions borrow request status (APPROVED, REJECTED, BORROWED, RETURNED). Include returnedAt (ISO8601) when transitioning to RETURNED to calculate overdue fines. Requires LIBRARIAN JWT."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "Get Active Study Spaces (Authenticated)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/spaces",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "spaces"
+              ]
+            },
+            "description": "Returns active library study spaces for authenticated users."
+          }
+        },
+        {
+          "name": "Get Weekly Space Availability (Authenticated)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/availability?spaceId={{spaceId}}&weekStart={{weekStart}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "spaceId",
+                  "value": "{{spaceId}}"
+                },
+                {
+                  "key": "weekStart",
+                  "value": "{{weekStart}}"
+                }
+              ]
+            },
+            "description": "Returns non-PII occupied slots for the selected space across 7 calendar days starting on a Monday (weekStart in YYYY-MM-DD format), excluding CANCELLED bookings."
+          }
+        },
+        {
+          "name": "Create Space Booking (Authenticated)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spaceId\": \"{{spaceId}}\",\n  \"date\": \"2026-12-14\",\n  \"startTime\": \"10:00\",\n  \"endTime\": \"11:00\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "description": "Creates a study space booking inside a Serializable transaction. Returns 409 Conflict if the time slot overlaps a non-cancelled booking."
+          }
+        },
+        {
+          "name": "Get All Bookings (LIBRARIAN)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "description": "Lists all space bookings with patron and space metadata. Requires LIBRARIAN JWT."
+          }
+        },
+        {
+          "name": "Update Booking Status (LIBRARIAN)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CONFIRMED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{bookingId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{bookingId}}",
+                "status"
+              ]
+            },
+            "description": "Allows a LIBRARIAN to update booking status to CONFIRMED or CANCELLED. Cancelled bookings immediately free the slot."
           }
         }
       ]

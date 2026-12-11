@@ -1,139 +1,413 @@
-# Library Management System
+# Library Management System (LibraryHub)
 
-Backend API for a Library Management System built with NestJS, TypeScript, Prisma ORM (`6.19.3`), and PostgreSQL (Neon).
+An individual full-stack Library Management System capstone built with **NestJS 12**, **Prisma ORM 6**, **PostgreSQL (Neon)**, and **React 19 + Vite 8**, aligned with **UN Sustainable Development Goal 4: Quality Education**.
+
+> **Deployment Status:** Production-hardened and verified locally against Neon PostgreSQL and Chrome, **not yet deployed to public production hosting**. Production URLs below are placeholders until deployment is completed using [DEPLOYMENT.md](./DEPLOYMENT.md).
+
+---
+
+## Table of Contents
+
+1. [Project Overview & Problem Statement](#project-overview--problem-statement)
+2. [UN SDG 4: Quality Education Alignment](#un-sdg-4-quality-education-alignment)
+3. [Project Objectives](#project-objectives)
+4. [User Roles](#user-roles)
+5. [Key Features](#key-features)
+6. [Technology Stack](#technology-stack)
+7. [System Architecture](#system-architecture)
+8. [Repository Folder Structure](#repository-folder-structure)
+9. [Database Model Overview & Schema Decisions](#database-model-overview--schema-decisions)
+10. [Local Development Prerequisites](#local-development-prerequisites)
+11. [Installation](#installation)
+12. [Environment Configuration](#environment-configuration)
+13. [Database Migrations & Seeding](#database-migrations--seeding)
+14. [Running the Application](#running-the-application)
+15. [Running Automated Tests](#running-automated-tests)
+16. [API Endpoints & Postman Collection](#api-endpoints--postman-collection)
+17. [Security & Validation Features](#security--validation-features)
+18. [Verification & Testing Summary](#verification--testing-summary)
+19. [Deployment Status & Live URLs](#deployment-status--live-urls)
+20. [Screenshots](#screenshots)
+21. [Related Documentation](#related-documentation)
+
+---
+
+## Project Overview & Problem Statement
+
+Small academic, school, and community libraries often rely on manual registers or disconnected spreadsheets to track book inventory, student borrowing, overdue fines, and study-room reservations. That leads to double-booked study rooms, untracked overdue loans, slow book discovery, and poor visibility into what materials are available.
+
+**LibraryHub** solves these problems with a unified REST API and single-page web application where patrons can search and filter the catalog, build a persistent reading list, submit multi-book borrow requests, inspect live study-space availability on a weekly calendar, and reserve rooms without scheduling conflicts—while librarians manage catalog inventory, borrow request lifecycles, overdue fine calculation, and space booking approvals.
+
+---
+
+## UN SDG 4: Quality Education Alignment
+
+This project aligns with **United Nations Sustainable Development Goal 4 (Quality Education)**—specifically expanding equitable access to learning resources and safe, inclusive study environments:
+
+- **Equitable Access to Learning Materials:** Searchable, genre-filtered catalog browsing requires no login so learners can discover textbooks and reference titles immediately.
+- **Structured Book Lending & Fair Accountability:** Digital borrow requests (`PENDING` -> `APPROVED` -> `BORROWED` -> `RETURNED`) and transparent overdue fine calculation protect shared inventory so books remain available across cohorts.
+- **Fair Study Space Allocation:** Real-time weekly space availability (`08:00`–`20:00`, Monday–Sunday) with database-enforced conflict prevention gives students reliable access to quiet study rooms, group discussion rooms, and computer workstations without double-booking or exposure of patron personal data.
+
+---
+
+## Project Objectives
+
+- Provide a public, debounced catalog search with genre filtering and server-side pagination.
+- Persist patron reading lists locally (including guest-to-account merging) and submit multi-book borrow requests atomically.
+- Enforce role-based access control separating `PATRON` and `LIBRARIAN` workflows with bcrypt password hashing and JWT authentication.
+- Prevent double-booked study spaces using `Serializable` PostgreSQL transactions and display non-PII hourly slot availability on an interactive weekly calendar.
+- Deliver automated frontend, backend unit, and backend E2E test suites alongside production-hardened configuration for Neon PostgreSQL, Node.js hosting, and SPA static hosting.
+
+---
+
+## User Roles
+
+| Role | Registration & Assignment | Core Capabilities |
+| :--- | :--- | :--- |
+| **`PATRON`** | Assigned automatically on `POST /auth/register` (self-registration as `LIBRARIAN` is blocked) | Browse/search catalog, manage reading list, submit borrow requests from reading list, view study-space weekly availability, create hourly study-space bookings |
+| **`LIBRARIAN`** | Promoted directly in the database (cannot be self-assigned via registration) | All `PATRON` capabilities plus create/update/delete books, view and transition all borrow requests (calculating late fines on return), view all space bookings, and confirm or cancel bookings |
+
+---
+
+## Key Features
+
+- **User Registration & JWT Authentication:** Registration validates input, hashes passwords with `bcrypt`, assigns `PATRON`, and blocks duplicate accounts. Login issues a signed JWT (`1h` expiry) without returning password hashes.
+- **Book & Genre Management:** Full CRUD endpoints for genres (`Genre`) and librarian-protected write endpoints for books (`Book`).
+- **Search, Filtering & Pagination:** Case-insensitive search across book `title` and `author`, dynamic `genreId` filtering, and server-side `page`/`limit` pagination (`skip`/`take`) with debounced (`350ms`) frontend input.
+- **Reading List & Local Persistence:** Context + `useReducer` reading list persisted in `localStorage` (`libraryhub_reading_list` for guests, scoped storage per authenticated user) with automatic guest-to-account merge on login and `ADD_BOOK`, `REMOVE_BOOK`, and `CLEAR_LIST` actions.
+- **Borrow Requests & Librarian Administration:** Patrons submit multi-book borrow requests; librarians inspect all requests and advance statuses through `PENDING` -> `APPROVED` / `REJECTED` -> `BORROWED` -> `RETURNED` via `/admin/borrow-requests`.
+- **Fine Calculation:** Pure `calculateFine(dueDate, returnDate, ratePerDay)` utility computes `Math.ceil` overdue days multiplied by `FINE_RATE_PER_DAY` (default `50` / KSh 50 per day), returning `0` when returned on or before `dueDate`.
+- **Library Study-Space Bookings:** Supports seeded study spaces (`Quiet Study Room`, `Group Discussion Room`, `Computer Workstation`), hourly booking submissions, and overlap rejection (`409 Conflict`) using PostgreSQL `Serializable` transactions.
+- **Visual Weekly Booking Availability Calendar:** Interactive Monday–Sunday (`08:00`–`20:00`, 1-hour slots) calendar (`WeeklyBookingCalendar.jsx`) with Previous/Current/Next week navigation, distinct visual states for available, `PENDING`, `CONFIRMED`, and past slots, and exclusion of `CANCELLED` bookings and patron PII from availability responses.
+- **Librarian Booking Confirmation & Cancellation:** Librarians manage all patron reservations on `/admin/bookings`, transitioning bookings to `CONFIRMED` or `CANCELLED` via `PATCH /bookings/:id/status`; cancelled slots immediately become bookable again.
+- **Role-Based Access Control:** Backend `JwtAuthGuard` + `RolesGuard` (`@Roles(Role.LIBRARIAN)`) and frontend `ProtectedRoute` + `AdminRoute` guards protect patron and librarian routes respectively.
+
+---
 
 ## Technology Stack
 
-- **Framework:** NestJS 12 (`@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express`)
-- **Language:** TypeScript 6
-- **ORM:** Prisma ORM `6.19.3` (`prisma`, `@prisma/client`)
-- **Database:** PostgreSQL (Neon)
-- **Runtime:** Node.js (NestJS 12 ESM packages require Node.js 20.19+ or 22.12+)
-- **Tooling:** Jest, `ts-jest`, `ts-node`, `oxlint`, Prettier
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 19 (`^19.0.0`), Vite 8 (`^8.0.0`), React Router DOM 7 (`^7.0.0`), CSS |
+| **Backend** | NestJS 12 (`^12.0.1`), TypeScript (`^6.0.2`), Passport (`passport-jwt`), `bcrypt`, `class-validator`, `class-transformer`, `dotenv` |
+| **Database & ORM** | PostgreSQL (Neon serverless), Prisma ORM `6.19.3` (`@prisma/client` + `prisma` CLI with `prisma.config.ts`) |
+| **Testing & Linting** | Backend: Jest (`^30.0.0`), Supertest (`^7.2.2`), `oxlint` (`^1.58.0`); Frontend: Vitest (`5.1.2`), React Testing Library (`16.3.3`), `@testing-library/user-event` (`14.6.15`), `@testing-library/jest-dom` (`8.0.0`), `jsdom` (`31.2.0`) |
+| **Runtime** | Node.js `>=20.19.0` |
 
-## Project Structure
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    User["Patron / Librarian Browser"] -->|"React 19 + Vite 8 SPA"| Client["Client App (React Router 7, AuthContext, ReadingListContext)"]
+    Client -->|"HTTPS REST + Bearer JWT"| CORS["CORS Origin Allowlist + ValidationPipe"]
+    CORS --> API["NestJS 12 API (0.0.0.0:PORT)"]
+    API -->|"JwtAuthGuard + RolesGuard"| Controllers["Controllers (Auth, Genres, Books, BorrowRequests, Bookings)"]
+    Controllers --> PrismaFilter["PrismaExceptionFilter (503 on Transient Errors)"]
+    Controllers --> PrismaSvc["PrismaService (PrismaClient 6.19.3)"]
+    PrismaSvc -->|"DATABASE_URL (Neon Pooled Host)"| Neon["Neon PostgreSQL (library_db)"]
+    CLI["Prisma CLI (migrate deploy / seed)"] -->|"DIRECT_URL (Neon Unpooled Host)"| Neon
+```
+
+- **Frontend (`client/`):** React SPA communicating exclusively via `import.meta.env.VITE_API_URL`, storing `access_token` and safe `user` metadata in `localStorage`, guarding patron routes with `ProtectedRoute`, and restricting librarian views with `AdminRoute`.
+- **Backend REST API (`api/`):** Modular NestJS application exposing `/health`, `/auth`, `/genres`, `/books`, `/borrow-requests`, and `/bookings`, protected globally by `ValidationPipe({ whitelist: true })`, environment-driven CORS, and global `PrismaExceptionFilter`.
+- **Database (`Neon PostgreSQL`):** Isolated `library_db` database accessed at runtime through Neon's `-pooler` endpoint (`DATABASE_URL`) and migrated via Neon's direct endpoint (`DIRECT_URL`).
+- **Authentication & Authorization:** Passwords hashed with `bcrypt`; JWT tokens signed with `JWT_SECRET` and verified via `JwtStrategy` (`PassportStrategy(Strategy)`), followed by `@Roles(Role.LIBRARIAN)` enforcement in `RolesGuard`.
+
+---
+
+## Repository Folder Structure
 
 ```text
 library-management-system/
-├── README.md
-└── api/
-    ├── .env.example
-    ├── .oxlintrc.json
-    ├── .prettierrc
-    ├── jest.config.ts
-    ├── nest-cli.json
-    ├── package.json
-    ├── prisma.config.ts
-    ├── tsconfig.build.json
-    ├── tsconfig.json
-    ├── prisma/
-    │   ├── schema.prisma
-    │   ├── seed.ts
-    │   └── migrations/
-    │       ├── migration_lock.toml
-    │       └── 20261210130859_init/
-    │           └── migration.sql
-    ├── src/
-    │   ├── app.controller.spec.ts
-    │   ├── app.controller.ts
-    │   ├── app.module.ts
-    │   ├── app.service.ts
-    │   ├── main.ts
-    │   └── prisma/
-    │       ├── prisma.module.ts
-    │       ├── prisma.service.spec.ts
-    │       └── prisma.service.ts
-    └── test/
-        ├── app.e2e-spec.ts
-        └── jest-e2e.json
+├── api/
+│   ├── .env.example
+│   ├── nest-cli.json
+│   ├── package.json
+│   ├── prisma.config.ts
+│   ├── tsconfig.json
+│   ├── prisma/
+│   │   ├── schema.prisma
+│   │   ├── seed.ts
+│   │   └── migrations/
+│   │       ├── 20261210130859_init/
+│   │       ├── 20261210162400_add_user_password_and_book_total_copies/
+│   │       ├── 20261210183840_add_borrow_tracking_and_bookings/
+│   │       └── migration_lock.toml
+│   ├── src/
+│   │   ├── app.controller.ts
+│   │   ├── app.module.ts
+│   │   ├── app.service.ts
+│   │   ├── cors.config.ts
+│   │   ├── main.ts
+│   │   ├── auth/
+│   │   ├── bookings/
+│   │   ├── books/
+│   │   ├── borrow-requests/
+│   │   ├── genres/
+│   │   └── prisma/
+│   └── test/
+│       ├── app.e2e-spec.ts
+│       ├── assignment2.e2e-spec.ts
+│       ├── assignment5.e2e-spec.ts
+│       └── jest-e2e.json
+├── client/
+│   ├── .env.example
+│   ├── index.html
+│   ├── package.json
+│   ├── vercel.json
+│   ├── vite.config.js
+│   ├── vitest.config.js
+│   ├── public/
+│   │   └── _redirects
+│   └── src/
+│       ├── App.jsx
+│       ├── main.jsx
+│       ├── index.css
+│       ├── components/
+│       ├── context/
+│       ├── pages/
+│       └── test/
+│           └── setup.js
+├── docs/
+│   └── postman_collection.json
+├── CONTRIBUTIONS.md
+├── DEPLOYMENT.md
+└── README.md
 ```
 
-## Environment Setup
+---
 
-1. Install dependencies inside `api/`:
+## Database Model Overview & Schema Decisions
 
-   ```bash
-   cd api
-   npm install
-   ```
+Defined in [api/prisma/schema.prisma](./api/prisma/schema.prisma):
 
-2. Create `api/.env` from `api/.env.example` and configure your PostgreSQL connection string:
+- **Enums:**
+  - `Role`: `PATRON`, `LIBRARIAN`
+  - `BorrowStatus`: `PENDING`, `APPROVED`, `REJECTED`, `BORROWED`, `RETURNED`
+  - `BookingStatus`: `PENDING`, `CONFIRMED`, `CANCELLED`
+- **Models:**
+  - `User`: Stores `id` (`cuid`), `name`, unique `email`, hashed `password`, `role` (default `PATRON`), `borrowRequests`, and `bookings`.
+  - `Genre`: Stores `id` (`cuid`), unique `name`, and `books`.
+  - `Book`: Stores `id` (`cuid`), `title`, `author`, unique `isbn`, `description`, `publishedYear`, `totalCopies` (default `1`), required `genreId` foreign key to `Genre`, and implicit many-to-many relation `borrowRequests`.
+  - `BorrowRequest`: Tracks `userId`, `status` (default `PENDING`), optional `dueDate`, optional `returnedAt`, `fineAmount` (`Decimal(10, 2)`, default `0.00`), indexed on `userId`, `status`, and `dueDate`, with relation `"BorrowRequestBooks"` to `Book`.
+  - `Space`: Stores study spaces (`id`, unique `name`, `description`, `capacity`, `isActive`).
+  - `Booking`: Stores `userId`, `spaceId`, `bookingDate` (`@db.Date`), `startTime` (`HH:mm`), `endTime` (`HH:mm`), and `status` (default `PENDING`), indexed on `[spaceId, bookingDate, status]` and `[userId, bookingDate]`.
 
-   ```bash
-   cp .env.example .env
-   ```
+### Schema Decisions
 
-3. Configure `DATABASE_URL` for Neon PostgreSQL:
-   - **Dedicated database or schema:** Point `DATABASE_URL` to a dedicated Neon database/branch for the Library Management System, or specify an isolated PostgreSQL schema (for example, `?sslmode=require&schema=library`) so Library tables (`User`, `Genre`, `Book`, `_prisma_migrations`) do not mix with unrelated tables in `public`.
-   - **Direct endpoint for migrations:** For Prisma Schema Engine commands (`prisma migrate deploy`, `prisma migrate dev`), prefer Neon's direct (unpooled) host rather than the `-pooler` endpoint.
-   - **Cold-start timeout:** Include `connect_timeout=30` in `DATABASE_URL` so suspended Neon compute endpoints have time to wake up without triggering Prisma's default 5-second `P1001` timeout.
+- **`cuid()` string primary keys:** All models use `@id @default(cuid())` for collision-resistant, URL-safe identifiers across API endpoints and client routes.
+- **Required `Book -> Genre` relationship (`onDelete: Restrict`):** Every book belongs to an existing genre via a required `genreId` FK, preventing orphaned catalog entries or accidental deletion of genres with assigned books.
+- **Named implicit many-to-many for `BorrowRequest <-> Book`:** Relation `"BorrowRequestBooks"` enables multi-book borrow requests submitted directly from a patron's reading list without maintaining an extra join model.
+- **Non-destructive referential rules on `BorrowRequest` and `Booking`:** `onDelete: Restrict` preserves historical audit trails, overdue fines, and space utilization records; bookings are cancelled via `BookingStatus.CANCELLED` rather than row deletion.
+- **Pooled runtime + direct CLI URL split:** Configured via [api/prisma.config.ts](./api/prisma.config.ts) (`engine: "classic"`, `datasource.url`, and `datasource.directUrl`).
 
-## Prisma Setup, Migrations & Seeding
+---
 
-All Prisma commands are run from `api/` and read configuration from `api/prisma.config.ts`:
+## Local Development Prerequisites
+
+- **Node.js:** `>=20.19.0` (declared in both `api/package.json` and `client/package.json`)
+- **npm:** Included with Node.js
+- **PostgreSQL Database:** A [Neon](https://neon.tech) PostgreSQL project with an isolated database (e.g., `library_db`) providing both a `-pooler` runtime string and a direct unpooled string.
+
+---
+
+## Installation
+
+Install dependencies for both the backend and frontend:
+
+```bash
+# Backend
+cd api
+npm install
+
+# Frontend
+cd ../client
+npm install
+```
+
+*(Note: `api/package.json` includes `"postinstall": "prisma generate"`, which generates the Prisma Client automatically after `npm install`.)*
+
+---
+
+## Environment Configuration
+
+Create `api/.env` from [api/.env.example](./api/.env.example) and `client/.env` from [client/.env.example](./client/.env.example). Never commit `.env` files.
+
+### Backend (`api/.env`)
+
+| Variable | Required | Description |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Yes | **Pooled** Neon connection string (`-pooler` hostname) used at runtime by NestJS `PrismaClient`. Include `sslmode=require&channel_binding=require&connect_timeout=30&pool_timeout=30`. |
+| `DIRECT_URL` | Yes | **Direct (unpooled)** Neon connection string (no `-pooler`) used by Prisma CLI commands (`migrate deploy`, `db seed`). Include `sslmode=require&channel_binding=require&connect_timeout=30`. |
+| `JWT_SECRET` | Yes | Secret key used by `@nestjs/jwt` and `PassportStrategy` to sign and verify JWTs. |
+| `PORT` | Optional | HTTP port the NestJS server binds to on `0.0.0.0` (defaults to `3000`). |
+| `CORS_ORIGIN` | Optional | Comma-separated allowed browser origins (defaults to `http://localhost:5173` in non-production environments; must be explicitly configured when `NODE_ENV=production`). |
+| `FINE_RATE_PER_DAY` | Optional | Numeric overdue fine rate per day in KSh (defaults to `50` when omitted). |
+
+### Frontend (`client/.env`)
+
+| Variable | Required | Description |
+| :--- | :--- | :--- |
+| `VITE_API_URL` | Yes | Base URL of the NestJS API (e.g. `http://localhost:3000` locally, or your deployed HTTPS backend URL in production). |
+
+---
+
+## Database Migrations & Seeding
+
+Run all Prisma commands inside `api/`:
 
 ```bash
 cd api
 
-# Validate prisma/schema.prisma
+# Validate schema syntax and relations
 npx prisma validate
 
-# Generate Prisma Client into node_modules/@prisma/client
-npx prisma generate
-
-# Apply existing migrations to the target database
+# Apply committed migrations safely (uses DIRECT_URL via prisma.config.ts)
 npx prisma migrate deploy
 
-# Run the idempotent database seed script (5 genres, 16 books)
+# Verify migration state
+npx prisma migrate status
+
+# Generate Prisma Client
+npx prisma generate
+
+# Seed initial records idempotently (5 genres, 16 books, 3 study spaces)
 npx prisma db seed
 ```
 
-### Seed Data (`api/prisma/seed.ts`)
+> **Database Safety:** `prisma/seed.ts` uses idempotent `upsert` operations and preserves existing data. Never run `prisma migrate reset` against a live or shared database.
 
-`prisma/seed.ts` uses `prisma.genre.upsert` (keyed on unique `name`) and `prisma.book.upsert` (keyed on unique `isbn`) to populate:
+---
 
-- **5 Genres:** `Fiction`, `Science Fiction`, `Non-Fiction`, `Mystery & Thriller`, and `Computer Science`
-- **16 Books:** Distributed across all 5 genres with valid ISBN-13 identifiers, publication years, descriptions, and required `genreId` foreign keys
+## Running the Application
 
-Because every record is inserted or updated via `upsert`, running `npx prisma db seed` multiple times is idempotent and does not delete existing records.
-
-## NestJS Prisma Integration
-
-- **`api/src/prisma/prisma.service.ts`:** `PrismaService` extends `PrismaClient` and implements NestJS `OnModuleInit` (`await this.$connect()`) and `OnModuleDestroy` (`await this.$disconnect()`).
-- **`api/src/prisma/prisma.module.ts`:** `PrismaModule` is marked `@Global()` and exports `PrismaService`, making database access injectable across any feature module without re-importing `PrismaModule`.
-- **`api/src/app.module.ts`:** Imports `PrismaModule` alongside `ObserveModule.forRoot(...)`.
-
-## Build, Lint, Run & Test
-
-Run all commands from `api/`:
+Start both servers in separate terminals:
 
 ```bash
-# Type-check and compile to dist/
-npm run build
-
-# Run type-aware linter (oxlint)
-npm run lint
-
-# Run unit tests
-npm test
-
-# Run e2e tests
-npm run test:e2e
-
-# Start the NestJS application
-npm run start
+# Terminal 1: Backend API (http://localhost:3000)
+cd api
 npm run start:dev
-npm run start:prod
+
+# Terminal 2: Frontend SPA (http://localhost:5173)
+cd client
+npm run dev
 ```
 
-## Schema Decisions
+For a local production build check:
 
-The Prisma schema (`api/prisma/schema.prisma`) and configuration (`api/prisma.config.ts`) follow these design choices:
+```bash
+# Backend production build & start
+cd api
+npm run build
+npm run start:prod
 
-- **String `cuid()` Primary Keys:** `User`, `Genre`, and `Book` use `id String @id @default(cuid())` instead of auto-incrementing integers to provide globally unique, URL-safe identifiers without exposing sequential record counts.
-- **`Role` Enum with Safe Default:** `enum Role { PATRON LIBRARIAN }` constrains user roles at both the PostgreSQL type level and the generated TypeScript `PrismaClient`, with `User.role` defaulting to `PATRON` so newly created accounts follow least privilege.
-- **Required `Book`-to-`Genre` Relationship (`onDelete: Restrict`):** `Book.genreId` is a required `String` foreign key referencing `Genre.id` (`@relation(fields: [genreId], references: [id], onDelete: Restrict)`). Every book must belong to a genre, and deleting a genre that still has assigned books is blocked at the database level to preserve referential integrity.
-- **Unique Natural Keys:** `User.email`, `Genre.name`, and `Book.isbn` carry `@unique` constraints (backed by unique PostgreSQL indexes). This prevents duplicate accounts, duplicate genre categories, and duplicate catalog ISBNs while allowing `prisma/seed.ts` to perform idempotent `upsert` operations.
-- **Optional Descriptive Metadata:** `Genre.description`, `Book.description`, and `Book.publishedYear` are nullable (`?`) so catalog entries can be created when only core fields (`title`, `author`, `isbn`, `genreId`) are known.
-- **Audit Timestamps on All Models:** Every model includes `createdAt DateTime @default(now())` and `updatedAt DateTime @updatedAt` for consistent creation and modification tracking.
-- **Prisma Config (`api/prisma.config.ts`):** Uses Prisma 6's `defineConfig` with `engine: "classic"`, `schema: "prisma/schema.prisma"`, `migrations.path: "prisma/migrations"`, `migrations.seed: "npx ts-node prisma/seed.ts"`, and `datasource.url: env("DATABASE_URL")` loaded via `dotenv/config`.
+# Frontend production bundle
+cd ../client
+npm run build
+```
+
+---
+
+## Running Automated Tests
+
+### Backend (`api/`)
+
+```bash
+cd api
+npx tsc --noEmit     # TypeScript typecheck
+npm run lint         # oxlint --type-aware src/ test/
+npm test             # Jest unit tests
+npm run test:e2e     # Jest E2E tests (mocked PrismaService)
+```
+
+### Frontend (`client/`)
+
+```bash
+cd client
+npm test             # Vitest + React Testing Library (vitest run)
+npm run build        # Verify Vite production bundle
+```
+
+---
+
+## API Endpoints & Postman Collection
+
+A complete Postman Collection v2.1 covering every endpoint below is included at [docs/postman_collection.json](./docs/postman_collection.json).
+
+| Group | Method & Path | Access | Notes |
+| :--- | :--- | :--- | :--- |
+| **Health** | `GET /health` | Public | Returns `{ status: "ok", timestamp }` without DB secrets |
+| **Auth** | `POST /auth/register` | Public | Creates `PATRON` user; excludes password from response |
+| **Auth** | `POST /auth/login` | Public | Returns `{ access_token, user }` |
+| **Genres** | `GET /genres`, `GET /genres/:id` | Public | List or inspect genres |
+| **Genres** | `POST /genres`, `PATCH /genres/:id`, `DELETE /genres/:id` | Public *(current controller has no guard)* | Create, update, or delete genres |
+| **Books** | `GET /books`, `GET /books/:id` | Public | Supports `?genreId=&search=&page=&limit=` |
+| **Books** | `POST /books`, `PATCH /books/:id`, `DELETE /books/:id` | `LIBRARIAN` (`JwtAuthGuard` + `RolesGuard`) | Catalog management |
+| **Borrow Requests** | `POST /borrow-requests` | Authenticated (`JwtAuthGuard`) | Submit `{ bookIds: string[] }` |
+| **Borrow Requests** | `GET /borrow-requests`, `PATCH /borrow-requests/:id/status` | `LIBRARIAN` (`JwtAuthGuard` + `RolesGuard`) | Manage lifecycle & compute late fines |
+| **Bookings** | `GET /bookings/spaces` | Authenticated (`JwtAuthGuard`) | Lists active study spaces |
+| **Bookings** | `GET /bookings/availability` | Authenticated (`JwtAuthGuard`) | `?spaceId=&weekStart=YYYY-MM-DD` (Monday); returns non-PII slots, excludes `CANCELLED` |
+| **Bookings** | `POST /bookings` | Authenticated (`JwtAuthGuard`) | Creates booking inside `Serializable` transaction (`409` on overlap) |
+| **Bookings** | `GET /bookings`, `PATCH /bookings/:id/status` | `LIBRARIAN` (`JwtAuthGuard` + `RolesGuard`) | List all bookings; transition to `CONFIRMED` or `CANCELLED` |
+
+---
+
+## Security & Validation Features
+
+- **Password & Token Security:** `bcrypt` salted password hashing, signed JWT verification (`JwtStrategy` rejects missing `sub`/`email`/`role` claims, invalid signatures, or expired tokens), and non-privileged `PATRON` default registration.
+- **Request Validation:** Global `ValidationPipe({ whitelist: true })` strips undeclared request body properties across all controllers.
+- **Environment-Driven CORS:** `cors.config.ts` validates comma-separated `CORS_ORIGIN` values, handles preflight `OPTIONS` requests, and blocks wildcard/unconfigured origins in production.
+- **Concurrency & Transient Fault Handling:** `BookingsService.create()` executes inside a `Prisma.TransactionIsolationLevel.Serializable` transaction (`maxWait: 10000`, `timeout: 20000`) to catch overlapping bookings and `P2034`/`40001` serialization conflicts (`409 Conflict`). Global `PrismaExceptionFilter` maps transient Neon connectivity failures (`P1001`, `P1002`, `P1008`, `P1017`, `P2024`, `P2028`, `PrismaClientInitializationError`) to retryable `HTTP 503` without logging secrets, query strings, or PII.
+- **SPA Routing & Guardrails:** `ProtectedRoute` and `AdminRoute` enforce client navigation redirects while authoritative authorization stays in NestJS guards.
+
+---
+
+## Verification & Testing Summary
+
+Verification combines automated test suites (using mocked dependencies where noted) with live Neon PostgreSQL and Chrome browser checks:
+
+| Check | Scope / Environment | Latest Result |
+| :--- | :--- | :--- |
+| **Frontend Automated Tests (`client`)** | Vitest + React Testing Library (`AuthContext`, `ProtectedRoute`/`AdminRoute`, `ReadingListContext`, `WeeklyBookingCalendar`, `SpaceBookingPage`, `AdminBookingsPage`; mocked `fetch` & `localStorage`) | **6/6 files, 24/24 tests passing** (`0` failed, `0` skipped) |
+| **Frontend Production Build (`client`)** | `vite build` | **PASS** (`40` modules transformed) |
+| **Backend Typecheck & Lint (`api`)** | `npx tsc --noEmit` & `npm run lint` (`oxlint`) | **PASS** (`0` TS errors; `0` lint warnings/errors across `55` files) |
+| **Backend Unit Tests (`api`)** | Jest mocked dependencies (Auth/JWT, Genres, Books, BorrowRequests, FineCalculator, Bookings, PrismaExceptionFilter) | **12/12 suites, 76/76 tests passing** |
+| **Backend E2E Tests (`api`)** | Supertest + NestJS app with **mocked `PrismaService`** (`app`, `assignment2`, `assignment5`) | **3/3 suites, 11/11 tests passing** |
+| **Backend Production Build (`api`)** | `prisma generate && nest build` | **PASS** |
+| **Live Neon API & Chrome Browser Checks (Phase 3)** | Live NestJS API + Neon `library_db` + Chrome DevTools verification (calendar navigation, slot selection, overlap `409`, librarian confirm/cancel, `PATRON` restriction, baseline cleanup) | **PASS** (completed in Phase 3 prior to Phase 4 test additions) |
+| **Genuine PostgreSQL Serialization Concurrency** | Concurrent multi-connection writes against a real PostgreSQL instance | **NOT TESTED** — unit tests verify `Promise.all` + `P2034`/`40001` handling with mocked `$transaction`, not live PostgreSQL serialization locks |
+
+---
+
+## Deployment Status & Live URLs
+
+The codebase is production-hardened (`api/src/main.ts`, `api/src/cors.config.ts`, `api/prisma.config.ts`, `client/vercel.json`, `client/public/_redirects`), **but live cloud deployment has not yet been executed**:
+
+| Service | Target Platform | URL | Status |
+| :--- | :--- | :--- | :--- |
+| **Database** | Neon PostgreSQL (`library_db`) | Managed Neon project (credentials kept private) | Migrated & seeded for development |
+| **Backend API** | Node.js host (e.g. Render / Railway) | `https://<pending-backend-url>` *(placeholder)* | Ready to deploy (`start:prod`) |
+| **Frontend SPA** | Vercel or Netlify | `https://<pending-frontend-url>` *(placeholder)* | Ready to deploy (`client/dist`) |
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for the complete deployment runbook and post-deployment smoke tests.
+
+---
+
+## Screenshots
+
+Screenshots have not yet been captured and committed to the repository. Planned visuals before final submission:
+
+- `[Pending]` **Catalog & Debounced Search (`/`):** Genre filter, search bar, and paginated book grid.
+- `[Pending]` **Reading List & Borrow Request Submission (`/reading-list`):** Persistent list and multi-book borrow submission.
+- `[Pending]` **Weekly Study-Space Calendar (`/space-booking`):** Monday–Sunday hourly slots (`08:00`–`20:00`), occupied slot states, and pre-filled booking form.
+- `[Pending]` **Librarian Borrow Requests & Bookings (`/admin/borrow-requests`, `/admin/bookings`):** Status transitions, overdue fine display, and confirm/cancel booking controls.
+
+---
+
+## Related Documentation
+
+- [DEPLOYMENT.md](./DEPLOYMENT.md) — Step-by-step Neon, backend, frontend deployment guide and smoke tests.
+- [CONTRIBUTIONS.md](./CONTRIBUTIONS.md) — Individual contributor summary and commit milestones.
+- [docs/postman_collection.json](./docs/postman_collection.json) — Postman Collection v2.1 for all API endpoints.
