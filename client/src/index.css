@@ -1051,6 +1051,266 @@ select {
   color: var(--text-muted);
 }
 
+.admin-action-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.button-sm {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.button-danger {
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+}
+
+.button-danger:hover:not(:disabled) {
+  background-color: #fee2e2;
+  border-color: #f87171;
+}
+
+/* Weekly Space Availability Calendar */
+.booking-workspace {
+  width: 100%;
+}
+
+.form-card-full {
+  max-width: 100%;
+}
+
+.booking-space-selector {
+  max-width: 420px;
+  margin-bottom: 1.25rem;
+}
+
+.booking-form-section {
+  margin-top: 1.5rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--border);
+  max-width: 580px;
+}
+
+.weekly-calendar {
+  margin-bottom: 1.35rem;
+  padding: 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-muted);
+}
+
+.calendar-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.9rem;
+}
+
+.calendar-heading {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.calendar-subheading {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.calendar-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.calendar-legend {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.9rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 0.25rem;
+  border: 1px solid var(--border);
+}
+
+.legend-available {
+  background-color: #ecfdf5;
+  border-color: #6ee7b7;
+}
+
+.legend-selected {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+.legend-pending {
+  background-color: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.legend-confirmed {
+  background-color: #dbeafe;
+  border-color: #3b82f6;
+}
+
+.legend-past {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.calendar-empty {
+  padding: 1rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  border: 1px dashed var(--border);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.calendar-scroll {
+  overflow-x: auto;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.calendar-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.calendar-table th,
+.calendar-table td {
+  border: 1px solid var(--border);
+  padding: 0.35rem;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.calendar-time-col {
+  width: 112px;
+  background-color: var(--surface-muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.calendar-day-col {
+  background-color: var(--surface-muted);
+  padding: 0.5rem 0.35rem;
+}
+
+.calendar-day-today {
+  background-color: var(--accent-soft);
+}
+
+.calendar-weekday {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.calendar-date-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.calendar-time-cell {
+  background-color: var(--surface);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.calendar-cell {
+  background-color: var(--surface);
+}
+
+.cal-slot {
+  width: 100%;
+  padding: 0.42rem 0.25rem;
+  border-radius: 0.35rem;
+  border: 1px solid transparent;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    transform 0.1s ease;
+}
+
+.cal-slot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cal-slot-available {
+  background-color: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.cal-slot-available:hover {
+  background-color: #d1fae5;
+  border-color: #10b981;
+}
+
+.cal-slot-selected {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.cal-slot-pending {
+  background-color: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+  cursor: not-allowed;
+}
+
+.cal-slot-confirmed {
+  background-color: #dbeafe;
+  border-color: #93c5fd;
+  color: #1e40af;
+  cursor: not-allowed;
+}
+
+.cal-slot-past {
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
 /* Responsive */
 @media (max-width: 900px) {
   .controls-row {

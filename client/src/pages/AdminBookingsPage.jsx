@@ -17,6 +17,9 @@ export default function AdminBookingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
+  const [updatingId, setUpdatingId] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [actionSuccess, setActionSuccess] = useState(null);
 
   useEffect(() => {
     if (!API_URL) {
@@ -69,6 +72,51 @@ export default function AdminBookingsPage() {
     };
   }, [token, retryCount]);
 
+  const handleStatusChange = async (bookingId, status) => {
+    if (!API_URL || updatingId) {
+      return;
+    }
+
+    setUpdatingId(bookingId);
+    setActionError(null);
+    setActionSuccess(null);
+
+    try {
+      const response = await fetch(`${API_URL}/bookings/${bookingId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+
+      const payload = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const apiMessage = Array.isArray(payload.message)
+          ? payload.message.join(' ')
+          : payload.message;
+        throw new Error(
+          apiMessage || `Unable to update booking status (${response.status}).`,
+        );
+      }
+
+      setBookings((prev) =>
+        prev.map((item) => (item.id === bookingId ? payload : item)),
+      );
+      setActionSuccess(
+        `Booking for ${payload.space?.name || 'space'} updated to ${payload.status}.`,
+      );
+    } catch (err) {
+      setActionError(
+        err.message || 'An unexpected error occurred while updating status.',
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   return (
     <section aria-labelledby="admin-bookings-heading">
       <div className="page-header-row">
@@ -77,11 +125,23 @@ export default function AdminBookingsPage() {
             Admin: Space Bookings
           </h1>
           <p className="catalog-subtitle">
-            View all library space reservations, patrons, and reserved time
-            slots.
+            View, confirm, or cancel library space reservations, patrons, and
+            reserved time slots.
           </p>
         </div>
       </div>
+
+      {actionError && (
+        <div className="form-alert form-alert-error" role="alert">
+          {actionError}
+        </div>
+      )}
+
+      {actionSuccess && (
+        <div className="form-alert form-alert-success" role="status">
+          {actionSuccess}
+        </div>
+      )}
 
       {loading && (
         <p className="loading-banner" role="status">
@@ -122,30 +182,62 @@ export default function AdminBookingsPage() {
                 <th>Date</th>
                 <th>Time Slot</th>
                 <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {bookings.map((booking) => (
-                <tr key={booking.id}>
-                  <td>
-                    <strong>{booking.space?.name || 'Library Space'}</strong>
-                  </td>
-                  <td>
-                    {booking.user?.name || 'Patron'} ({booking.user?.email})
-                  </td>
-                  <td>{formatBookingDate(booking.bookingDate)}</td>
-                  <td>
-                    {booking.startTime} &ndash; {booking.endTime}
-                  </td>
-                  <td>
-                    <span
-                      className={`status-pill status-pill-${booking.status.toLowerCase()}`}
-                    >
-                      {booking.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+              {bookings.map((booking) => {
+                const isUpdating = updatingId === booking.id;
+                return (
+                  <tr key={booking.id}>
+                    <td>
+                      <strong>{booking.space?.name || 'Library Space'}</strong>
+                    </td>
+                    <td>
+                      {booking.user?.name || 'Patron'} ({booking.user?.email})
+                    </td>
+                    <td>{formatBookingDate(booking.bookingDate)}</td>
+                    <td>
+                      {booking.startTime} &ndash; {booking.endTime}
+                    </td>
+                    <td>
+                      <span
+                        className={`status-pill status-pill-${booking.status.toLowerCase()}`}
+                      >
+                        {booking.status}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="admin-action-group">
+                        <button
+                          type="button"
+                          className="button button-primary button-sm"
+                          disabled={
+                            isUpdating || booking.status === 'CONFIRMED'
+                          }
+                          onClick={() =>
+                            handleStatusChange(booking.id, 'CONFIRMED')
+                          }
+                        >
+                          {isUpdating ? 'Updating...' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-danger button-sm"
+                          disabled={
+                            isUpdating || booking.status === 'CANCELLED'
+                          }
+                          onClick={() =>
+                            handleStatusChange(booking.id, 'CANCELLED')
+                          }
+                        >
+                          {isUpdating ? 'Updating...' : 'Cancel'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

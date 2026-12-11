@@ -2,7 +2,10 @@ import {
   Body,
   Controller,
   Get,
+  Param,
+  Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -13,6 +16,8 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { GetAvailabilityDto } from './dto/get-availability.dto';
+import { UpdateBookingStatusDto } from './dto/update-booking-status.dto';
 
 interface AuthenticatedRequest {
   user: AuthenticatedUser;
@@ -26,6 +31,12 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard)
   findActiveSpaces() {
     return this.bookingsService.findActiveSpaces();
+  }
+
+  @Get('availability')
+  @UseGuards(JwtAuthGuard)
+  getAvailability(@Query() query: GetAvailabilityDto) {
+    return this.bookingsService.getAvailability(query);
   }
 
   @Post()
@@ -42,5 +53,15 @@ export class BookingsController {
   @Roles(Role.LIBRARIAN)
   findAll() {
     return this.bookingsService.findAll();
+  }
+
+  @Patch(':id/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.LIBRARIAN)
+  updateStatus(
+    @Param('id') id: string,
+    @Body() updateBookingStatusDto: UpdateBookingStatusDto,
+  ) {
+    return this.bookingsService.updateStatus(id, updateBookingStatusDto);
   }
 }

@@ -1,15 +1,12 @@
 import { useEffect, useState } from 'react';
+import WeeklyBookingCalendar, {
+  buildWeekDays,
+  getMondayIso,
+  getTodayLocalIso,
+} from '../components/WeeklyBookingCalendar';
 import { useAuth } from '../context/AuthContext';
 
 const API_URL = import.meta.env.VITE_API_URL;
-
-function getTodayLocalIso() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
 
 function formatBookingDate(dateValue) {
   if (!dateValue) {
@@ -28,6 +25,15 @@ export default function SpaceBookingPage() {
   const [spacesRetry, setSpacesRetry] = useState(0);
 
   const [spaceId, setSpaceId] = useState('');
+  const [weekStart, setWeekStart] = useState(() => getMondayIso(todayIso));
+  const [availability, setAvailability] = useState({
+    days: [],
+    bookings: [],
+  });
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState(null);
+  const [availabilityRefresh, setAvailabilityRefresh] = useState(0);
+
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
@@ -65,7 +71,17 @@ export default function SpaceBookingPage() {
         }
 
         const data = await response.json();
-        setSpaces(Array.isArray(data) ? data : []);
+        const activeSpaces = Array.isArray(data) ? data : [];
+        setSpaces(activeSpaces);
+        setSpaceId((currentSpaceId) => {
+          if (
+            currentSpaceId &&
+            activeSpaces.some((space) => space.id === currentSpaceId)
+          ) {
+            return currentSpaceId;
+          }
+          return activeSpaces[0]?.id || '';
+        });
       } catch (err) {
         if (err.name === 'AbortError') {
           return;
@@ -86,6 +102,94 @@ export default function SpaceBookingPage() {
       controller.abort();
     };
   }, [token, spacesRetry]);
+
+  useEffect(() => {
+    if (!API_URL || !spaceId || !token) {
+      setAvailability({
+        days: buildWeekDays(weekStart),
+        bookings: [],
+      });
+      setAvailabilityLoading(false);
+      setAvailabilityError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function fetchAvailability() {
+      setAvailabilityLoading(true);
+      setAvailabilityError(null);
+
+      try {
+        const params = new URLSearchParams({
+          spaceId,
+          weekStart,
+        });
+        const response = await fetch(
+          `${API_URL}/bookings/availability?${params.toString()}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            signal: controller.signal,
+          },
+        );
+
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const apiMessage = Array.isArray(payload.message)
+            ? payload.message.join(' ')
+            : payload.message;
+          throw new Error(
+            apiMessage ||
+              `Unable to load weekly availability (status ${response.status}).`,
+          );
+        }
+
+        setAvailability({
+          days: Array.isArray(payload.days)
+            ? payload.days
+            : buildWeekDays(weekStart),
+          bookings: Array.isArray(payload.bookings) ? payload.bookings : [],
+        });
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          return;
+        }
+        setAvailabilityError(
+          err.message ||
+            'An unexpected error occurred while loading weekly availability.',
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setAvailabilityLoading(false);
+        }
+      }
+    }
+
+    fetchAvailability();
+
+    return () => {
+      controller.abort();
+    };
+  }, [spaceId, weekStart, token, availabilityRefresh]);
+
+  const selectedSpace =
+    spaces.find((space) => space.id === spaceId) || null;
+
+  const handleSlotSelect = (slotDate, slotStart, slotEnd) => {
+    setDate(slotDate);
+    setStartTime(slotStart);
+    setEndTime(slotEnd);
+    setSubmitError(null);
+    setCreatedBooking(null);
+    setFieldErrors((prev) => ({
+      ...prev,
+      date: undefined,
+      startTime: undefined,
+      endTime: undefined,
+    }));
+  };
 
   const validateForm = () => {
     const errors = {};
@@ -163,6 +267,7 @@ export default function SpaceBookingPage() {
             apiMessage ||
               'This time slot conflicts with an existing booking. Please choose a different time or space.',
           );
+          setAvailabilityRefresh((count) => count + 1);
         } else {
           setSubmitError(
             apiMessage ||
@@ -173,6 +278,11 @@ export default function SpaceBookingPage() {
       }
 
       setCreatedBooking(payload);
+      const bookedMonday = getMondayIso(date);
+      if (bookedMonday !== weekStart) {
+        setWeekStart(bookedMonday);
+      }
+      setAvailabilityRefresh((count) => count + 1);
     } catch {
       setSubmitError(
         'Network error while submitting your space booking request.',
@@ -183,7 +293,6 @@ export default function SpaceBookingPage() {
   };
 
   const handleReset = () => {
-    setSpaceId('');
     setDate('');
     setStartTime('');
     setEndTime('');
@@ -193,13 +302,17 @@ export default function SpaceBookingPage() {
   };
 
   return (
-    <section className="form-page" aria-labelledby="space-booking-heading">
-      <div className="form-card form-card-wide">
+    <section
+      className="booking-workspace"
+      aria-labelledby="space-booking-heading"
+    >
+      <div className="form-card form-card-full">
         <h1 id="space-booking-heading" className="form-title">
           Space Booking
         </h1>
         <p className="form-subtitle">
-          Reserve an active study room or computer workstation at LibraryHub.
+          Select a library space and click an available one-hour slot on the
+          weekly calendar, or enter custom reservation times below.
         </p>
 
         {spacesError && (
@@ -207,7 +320,7 @@ export default function SpaceBookingPage() {
             <span>{spacesError}</span>{' '}
             <button
               type="button"
-              className="button button-secondary"
+              className="button button-secondary button-sm"
               onClick={() => setSpacesRetry((count) => count + 1)}
             >
               Retry Spaces
@@ -215,31 +328,7 @@ export default function SpaceBookingPage() {
           </div>
         )}
 
-        {submitError && (
-          <div className="form-alert form-alert-error" role="alert">
-            {submitError}
-          </div>
-        )}
-
-        {createdBooking && (
-          <div className="form-alert form-alert-success" role="status">
-            <p className="alert-heading">Space booking confirmed</p>
-            <p className="alert-body">
-              <strong>Space:</strong>{' '}
-              {createdBooking.space?.name || 'Library Space'} &middot;{' '}
-              <strong>Date:</strong>{' '}
-              {formatBookingDate(createdBooking.bookingDate)} &middot;{' '}
-              <strong>Time:</strong> {createdBooking.startTime} &ndash;{' '}
-              {createdBooking.endTime}
-            </p>
-            <p className="alert-note">
-              Booking ID: {createdBooking.id} &middot; Status:{' '}
-              <strong>{createdBooking.status}</strong>
-            </p>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} noValidate className="auth-form">
+        <div className="booking-space-selector">
           <div className="form-field">
             <label htmlFor="booking-space" className="control-label">
               Library Space
@@ -248,7 +337,12 @@ export default function SpaceBookingPage() {
               id="booking-space"
               className="select-input"
               value={spaceId}
-              onChange={(event) => setSpaceId(event.target.value)}
+              onChange={(event) => {
+                setSpaceId(event.target.value);
+                setSubmitError(null);
+                setCreatedBooking(null);
+                setFieldErrors((prev) => ({ ...prev, spaceId: undefined }));
+              }}
               disabled={spacesLoading && spaces.length === 0}
               required
             >
@@ -268,7 +362,51 @@ export default function SpaceBookingPage() {
               </p>
             )}
           </div>
+        </div>
 
+        <WeeklyBookingCalendar
+          space={selectedSpace}
+          weekStart={weekStart}
+          days={availability.days}
+          bookings={availability.bookings}
+          loading={availabilityLoading}
+          error={availabilityError}
+          onRetry={() => setAvailabilityRefresh((count) => count + 1)}
+          onWeekChange={(nextWeekStart) => setWeekStart(nextWeekStart)}
+          selectedSlot={
+            date && startTime && endTime
+              ? { date, startTime, endTime }
+              : null
+          }
+          onSlotSelect={handleSlotSelect}
+          todayIso={todayIso}
+        />
+
+        {submitError && (
+          <div className="form-alert form-alert-error" role="alert">
+            {submitError}
+          </div>
+        )}
+
+        {createdBooking && (
+          <div className="form-alert form-alert-success" role="status">
+            <p className="alert-heading">Space booking submitted</p>
+            <p className="alert-body">
+              <strong>Space:</strong>{' '}
+              {createdBooking.space?.name || 'Library Space'} &middot;{' '}
+              <strong>Date:</strong>{' '}
+              {formatBookingDate(createdBooking.bookingDate)} &middot;{' '}
+              <strong>Time:</strong> {createdBooking.startTime} &ndash;{' '}
+              {createdBooking.endTime}
+            </p>
+            <p className="alert-note">
+              Booking ID: {createdBooking.id} &middot; Status:{' '}
+              <strong>{createdBooking.status}</strong>
+            </p>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate className="auth-form booking-form-section">
           <div className="form-field">
             <label htmlFor="booking-date" className="control-label">
               Booking Date

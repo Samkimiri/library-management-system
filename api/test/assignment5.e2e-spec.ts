@@ -298,10 +298,87 @@ function createAssignment5MockPrisma(
             where?.isActive !== undefined ? s.isActive === where.isActive : true,
           ),
         ),
+      findUnique: ({ where }: { where: { id: string } }) =>
+        Promise.resolve(spaces.find((s) => s.id === where.id) ?? null),
     },
     booking: {
-      findMany: () =>
-        Promise.resolve(bookings.map((b) => formatBooking(b))),
+      findMany: (args?: {
+        where?: {
+          spaceId?: string;
+          bookingDate?: { gte: Date; lte: Date };
+          status?: { not: BookingStatus };
+        };
+        select?: Record<string, boolean>;
+      }) => {
+        let filtered = [...bookings];
+        if (args?.where) {
+          const w = args.where;
+          filtered = filtered.filter((b) => {
+            if (w.spaceId && b.spaceId !== w.spaceId) return false;
+            if (
+              w.bookingDate &&
+              (b.bookingDate.getTime() < w.bookingDate.gte.getTime() ||
+                b.bookingDate.getTime() > w.bookingDate.lte.getTime())
+            ) {
+              return false;
+            }
+            if (w.status && b.status === w.status.not) return false;
+            return true;
+          });
+        }
+        if (args?.select) {
+          return Promise.resolve(
+            filtered.map((b) => ({
+              spaceId: b.spaceId,
+              bookingDate: b.bookingDate,
+              startTime: b.startTime,
+              endTime: b.endTime,
+              status: b.status,
+            })),
+          );
+        }
+        return Promise.resolve(filtered.map((b) => formatBooking(b)));
+      },
+      findUnique: ({ where }: { where: { id: string } }) =>
+        Promise.resolve(bookings.find((b) => b.id === where.id) ?? null),
+      findFirst: ({
+        where,
+      }: {
+        where: {
+          id?: { not: string };
+          spaceId: string;
+          bookingDate: Date;
+          status: { not: BookingStatus };
+          startTime: { lt: string };
+          endTime: { gt: string };
+        };
+      }) => {
+        const match = bookings.find(
+          (b) =>
+            (!where.id || b.id !== where.id.not) &&
+            b.spaceId === where.spaceId &&
+            b.bookingDate.getTime() === where.bookingDate.getTime() &&
+            b.status !== where.status.not &&
+            b.startTime < where.startTime.lt &&
+            b.endTime > where.endTime.gt,
+        );
+        return Promise.resolve(match ?? null);
+      },
+      update: ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: { status: BookingStatus };
+      }) => {
+        const idx = bookings.findIndex((b) => b.id === where.id);
+        bookings[idx] = {
+          ...bookings[idx],
+          ...data,
+          updatedAt: new Date(),
+        };
+        return Promise.resolve(formatBooking(bookings[idx]));
+      },
     },
   };
 }
@@ -483,6 +560,16 @@ describe('Assignment 5 Borrow Tracking & Bookings (e2e)', () => {
       })
       .expect(201);
     expect(created.body.status).toBe(BookingStatus.PENDING);
+    expect(created.body.space).toEqual(
+      expect.objectContaining({ id: 'space-1', name: 'Quiet Study Room' }),
+    );
+    expect(created.body.user).toEqual(
+      expect.objectContaining({
+        id: 'user-patron-1',
+        email: 'patron@example.com',
+      }),
+    );
+    expect(created.body.user.password).toBeUndefined();
 
     // Overlapping slot 09:30-10:30 -> 409 Conflict
     await request(app.getHttpServer())
@@ -531,5 +618,138 @@ describe('Assignment 5 Borrow Tracking & Bookings (e2e)', () => {
       .set('Authorization', `Bearer ${librarianToken}`)
       .expect(200);
     expect(adminList.body.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('supports weekly availability without PII and librarian booking status updates', async () => {
+    // 2099-12-14 is a Monday; week covers 2099-12-14 through 2099-12-20
+    const weekStart = '2099-12-14';
+
+    // Unauthenticated availability request rejected
+    await request(app.getHttpServer())
+      .get('/bookings/availability')
+      .query({ spaceId: 'space-1', weekStart })
+      .expect(401);
+
+    // Non-Monday weekStart rejected (2099-12-15 is Tuesday)
+    await request(app.getHttpServer())
+      .get('/bookings/availability')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .query({ spaceId: 'space-1', weekStart: '2099-12-15' })
+      .expect(400);
+
+    // Unknown space rejected
+    await request(app.getHttpServer())
+      .get('/bookings/availability')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .query({ spaceId: 'missing-space', weekStart })
+      .expect(404);
+
+    // Availability excludes CANCELLED (14:00-15:00 was cancelled initially, then booked at 14:00-15:00 above),
+    // returns 7 days, and strips PII/booking IDs
+    const availBefore = await request(app.getHttpServer())
+      .get('/bookings/availability')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .query({ spaceId: 'space-1', weekStart })
+      .expect(200);
+
+    expect(availBefore.body.spaceId).toBe('space-1');
+    expect(availBefore.body.days).toHaveLength(7);
+    expect(availBefore.body.days[0]).toBe('2099-12-14');
+    expect(availBefore.body.days[6]).toBe('2099-12-20');
+    expect(availBefore.body.bookings.length).toBeGreaterThanOrEqual(1);
+    for (const item of availBefore.body.bookings as Array<
+      Record<string, unknown>
+    >) {
+      expect(Object.keys(item).sort()).toEqual([
+        'bookingDate',
+        'endTime',
+        'spaceId',
+        'startTime',
+        'status',
+      ]);
+      expect(item.id).toBeUndefined();
+      expect(item.userId).toBeUndefined();
+      expect(item.user).toBeUndefined();
+    }
+
+    // Create a booking for Monday 2099-12-14 15:00-16:00
+    const mondayBooking = await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2099-12-14',
+        startTime: '15:00',
+        endTime: '16:00',
+      })
+      .expect(201);
+    const bookingId = mondayBooking.body.id as string;
+
+    // PATRON cannot update booking status
+    await request(app.getHttpServer())
+      .patch(`/bookings/${bookingId}/status`)
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({ status: BookingStatus.CONFIRMED })
+      .expect(403);
+
+    // Invalid target status rejected
+    await request(app.getHttpServer())
+      .patch(`/bookings/${bookingId}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({ status: BookingStatus.PENDING })
+      .expect(400);
+
+    // LIBRARIAN confirms booking -> appears as CONFIRMED in availability
+    const confirmRes = await request(app.getHttpServer())
+      .patch(`/bookings/${bookingId}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({ status: BookingStatus.CONFIRMED })
+      .expect(200);
+    expect(confirmRes.body.status).toBe(BookingStatus.CONFIRMED);
+
+    const availConfirmed = await request(app.getHttpServer())
+      .get('/bookings/availability')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .query({ spaceId: 'space-1', weekStart })
+      .expect(200);
+    expect(availConfirmed.body.bookings).toContainEqual({
+      spaceId: 'space-1',
+      bookingDate: '2099-12-14',
+      startTime: '15:00',
+      endTime: '16:00',
+      status: BookingStatus.CONFIRMED,
+    });
+
+    // LIBRARIAN cancels booking -> excluded from availability and slot can be booked again
+    const cancelRes = await request(app.getHttpServer())
+      .patch(`/bookings/${bookingId}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({ status: BookingStatus.CANCELLED })
+      .expect(200);
+    expect(cancelRes.body.status).toBe(BookingStatus.CANCELLED);
+
+    const availCancelled = await request(app.getHttpServer())
+      .get('/bookings/availability')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .query({ spaceId: 'space-1', weekStart })
+      .expect(200);
+    const stillPresent = (
+      availCancelled.body.bookings as Array<{
+        bookingDate: string;
+        startTime: string;
+      }>
+    ).some((b) => b.bookingDate === '2099-12-14' && b.startTime === '15:00');
+    expect(stillPresent).toBe(false);
+
+    await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2099-12-14',
+        startTime: '15:00',
+        endTime: '16:00',
+      })
+      .expect(201);
   });
 });
