@@ -72,6 +72,28 @@ export default function App() {
               </Routes>
             </div>
           </main>
+
+          <footer className="site-footer" aria-label="Project information">
+            <div className="container footer-inner">
+              <p className="footer-notice">
+                <strong>LibraryHub</strong> is an independent student capstone
+                and educational demonstration project. It is not affiliated with
+                any official institutional, national, or commercial library
+                service.
+              </p>
+              <p className="footer-links">
+                Source code:{' '}
+                <a
+                  href="https://github.com/Samkimiri/library-management-system"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-link"
+                >
+                  github.com/Samkimiri/library-management-system
+                </a>
+              </p>
+            </div>
+          </footer>
         </div>
       </ReadingListProvider>
     </AuthProvider>

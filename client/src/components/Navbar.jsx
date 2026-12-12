@@ -19,7 +19,9 @@ export default function Navbar() {
           </span>
           <span className="brand-text">
             <span className="brand-name">LibraryHub</span>
-            <span className="brand-tagline">Digital Library Catalog</span>
+            <span className="brand-tagline">
+              Educational Capstone Library App
+            </span>
           </span>
         </Link>
 

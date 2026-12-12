@@ -2,7 +2,7 @@
 
 An individual full-stack Library Management System capstone built with **NestJS 12**, **Prisma ORM 6**, **PostgreSQL (Neon)**, and **React 19 + Vite 8**, aligned with **UN Sustainable Development Goal 4: Quality Education**.
 
-> **Deployment Status:** Production-hardened and verified locally against Neon PostgreSQL and Chrome, **not yet deployed to public production hosting**. Production URLs below are placeholders until deployment is completed using [DEPLOYMENT.md](./DEPLOYMENT.md).
+> **Project Identity & Deployment Status:** **LibraryHub** is an independent student capstone and educational demonstration project (not affiliated with Jisc or any institutional/commercial library service). Production hosting is deployed on Vercel (frontend) and Render (backend) with Neon PostgreSQL. **Google Safe Browsing review is currently pending** following same-origin proxy, security header, and transparency hardening; do not treat the warning as cleared until Google confirms clearance.
 
 ---
 
@@ -250,7 +250,7 @@ Create `api/.env` from [api/.env.example](./api/.env.example) and `client/.env` 
 
 | Variable | Required | Description |
 | :--- | :--- | :--- |
-| `VITE_API_URL` | Yes | Base URL of the NestJS API (e.g. `http://localhost:3000` locally, or your deployed HTTPS backend URL in production). |
+| `VITE_API_URL` | Yes | Base URL of the NestJS API: `http://localhost:3000` in local development (`client/.env`), or `/api` in Vercel production so requests route through the same-origin `/api/:path*` proxy configured in [client/vercel.json](./client/vercel.json). |
 
 ---
 
@@ -361,7 +361,8 @@ A complete Postman Collection v2.1 covering every endpoint below is included at 
 - **Request Validation:** Global `ValidationPipe({ whitelist: true })` strips undeclared request body properties across all controllers.
 - **Environment-Driven CORS:** `cors.config.ts` validates comma-separated `CORS_ORIGIN` values, handles preflight `OPTIONS` requests, and blocks wildcard/unconfigured origins in production.
 - **Concurrency & Transient Fault Handling:** `BookingsService.create()` executes inside a `Prisma.TransactionIsolationLevel.Serializable` transaction (`maxWait: 10000`, `timeout: 20000`) to catch overlapping bookings and `P2034`/`40001` serialization conflicts (`409 Conflict`). Global `PrismaExceptionFilter` maps transient Neon connectivity failures (`P1001`, `P1002`, `P1008`, `P1017`, `P2024`, `P2028`, `PrismaClientInitializationError`) to retryable `HTTP 503` without logging secrets, query strings, or PII.
-- **SPA Routing & Guardrails:** `ProtectedRoute` and `AdminRoute` enforce client navigation redirects while authoritative authorization stays in NestJS guards.
+- **Same-Origin Production API Proxy & Browser Security Headers:** [client/vercel.json](./client/vercel.json) proxies `/api/:path*` to the Render backend (`https://library-management-system-x3wf.onrender.com/:path*`) ahead of the SPA catch-all rewrite so production frontend requests (including `/login` and `/register`) stay same-origin when `VITE_API_URL=/api`, and sets strict `Content-Security-Policy` (no `unsafe-inline`, `unsafe-eval`, or wildcards), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`. The Express backend disables `X-Powered-By` via [api/src/app.config.ts](./api/src/app.config.ts).
+- **SPA Routing & Guardrails:** `ProtectedRoute` and `AdminRoute` enforce client navigation redirects while authoritative authorization stays in NestJS guards. Post-login redirect targets are validated to allow only safe internal paths starting with a single `/` (rejecting `//` protocol-relative and external URLs).
 
 ---
 
@@ -384,15 +385,13 @@ Verification combines automated test suites (using mocked dependencies where not
 
 ## Deployment Status & Live URLs
 
-The codebase is production-hardened (`api/src/main.ts`, `api/src/cors.config.ts`, `api/prisma.config.ts`, `client/vercel.json`, `client/public/_redirects`), **but live cloud deployment has not yet been executed**:
-
-| Service | Target Platform | URL | Status |
+| Service | Platform | URL | Status |
 | :--- | :--- | :--- | :--- |
-| **Database** | Neon PostgreSQL (`library_db`) | Managed Neon project (credentials kept private) | Migrated & seeded for development |
-| **Backend API** | Node.js host (e.g. Render / Railway) | `https://<pending-backend-url>` *(placeholder)* | Ready to deploy (`start:prod`) |
-| **Frontend SPA** | Vercel or Netlify | `https://<pending-frontend-url>` *(placeholder)* | Ready to deploy (`client/dist`) |
+| **Database** | Neon PostgreSQL (`library_db`) | Managed Neon project (credentials kept private) | Migrated & seeded |
+| **Backend API** | Render | `https://library-management-system-x3wf.onrender.com` | Deployed (`start:prod`, `X-Powered-By` disabled) |
+| **Frontend SPA** | Vercel | `https://library-management-system-six-tau.vercel.app` | Deployed (same-origin `/api` proxy & security headers ready; **Google Safe Browsing review pending**) |
 
-See [DEPLOYMENT.md](./DEPLOYMENT.md) for the complete deployment runbook and post-deployment smoke tests.
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for the complete deployment runbook, Vercel `VITE_API_URL=/api` configuration, and post-deployment smoke tests.
 
 ---
 

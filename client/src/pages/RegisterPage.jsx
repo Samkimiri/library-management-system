@@ -129,6 +129,13 @@ export default function RegisterPage() {
           bookings.
         </p>
 
+        <div className="form-demo-notice" role="note">
+          <strong>Educational Demonstration Notice:</strong> This is an
+          independent student capstone project. Please choose a unique demo
+          password and never reuse passwords from other services. Registration
+          details are submitted only to this application&apos;s own backend API.
+        </div>
+
         {serverError && (
           <div className="form-alert form-alert-error" role="alert">
             {serverError}

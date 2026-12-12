@@ -5,15 +5,32 @@ import { useAuth } from '../context/AuthContext';
 const API_URL = import.meta.env.VITE_API_URL;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export function getSafeRedirectTarget(from) {
+  if (!from || typeof from.pathname !== 'string') {
+    return '/';
+  }
+
+  const pathname = from.pathname.trim();
+  const search = typeof from.search === 'string' ? from.search : '';
+
+  if (
+    !pathname.startsWith('/') ||
+    pathname.startsWith('//') ||
+    pathname.includes('\\')
+  ) {
+    return '/';
+  }
+
+  return `${pathname}${search}`;
+}
+
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const state = location.state || {};
-  const redirectTarget = state.from?.pathname
-    ? `${state.from.pathname}${state.from.search || ''}`
-    : '/';
+  const redirectTarget = getSafeRedirectTarget(state.from);
 
   const [email, setEmail] = useState(state.registeredEmail || '');
   const [password, setPassword] = useState('');
@@ -107,6 +124,13 @@ export default function LoginPage() {
         <p className="form-subtitle">
           Access your account reading list and book library study spaces.
         </p>
+
+        <div className="form-demo-notice" role="note">
+          <strong>Educational Demonstration Notice:</strong> This is an
+          independent student capstone project. Please use a unique demo
+          password and never reuse passwords from other services. Credentials
+          are submitted only to this application&apos;s own backend API.
+        </div>
 
         {state.successMessage && (
           <div className="form-alert form-alert-success" role="status">

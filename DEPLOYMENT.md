@@ -2,7 +2,7 @@
 
 This runbook explains how to deploy the **Library Management System** (`api/` NestJS backend + `client/` React Vite SPA) with **Neon PostgreSQL**.
 
-> **Current Status:** Production-hardening code and configuration files are complete in the repository (`api/src/main.ts`, `api/src/cors.config.ts`, `api/prisma.config.ts`, `client/vercel.json`, `client/public/_redirects`). **Live cloud deployment to production hosting has not yet been executed.** Sections below clearly distinguish what is already prepared in the repository from steps you execute during deployment.
+> **Current Status:** Production hosting is active on Render (`https://library-management-system-x3wf.onrender.com`) and Vercel (`https://library-management-system-six-tau.vercel.app`) backed by Neon PostgreSQL (`library_db`). This is an independent educational capstone project. **Google Safe Browsing review is currently pending** after adding the same-origin `/api` proxy, strict browser security headers, Express `X-Powered-By` removal, and educational disclosure; do not treat the warning as cleared until Google confirms review approval.
 
 ---
 
@@ -109,7 +109,7 @@ Once the backend service starts:
 ## C. Frontend Deployment (`client/`)
 
 ### Recommended Hosting Platforms
-- **Vercel** (uses [client/vercel.json](./client/vercel.json): rewrites `/(.*)` to `/index.html`)
+- **Vercel** (uses [client/vercel.json](./client/vercel.json): proxies `/api/:path*` to `https://library-management-system-x3wf.onrender.com/:path*` before rewriting `/(.*)` to `/index.html`, and applies strict browser security headers: `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`)
 - **Netlify** (uses [client/public/_redirects](./client/public/_redirects): `/* /index.html 200`)
 
 ### Build Configuration
@@ -125,13 +125,17 @@ Once the backend service starts:
 
 | Variable | Value / Notes |
 | :--- | :--- |
-| `VITE_API_URL` | Public HTTPS URL of your deployed backend API (for example `https://<pending-backend-url>`, without a trailing slash) |
+| `VITE_API_URL` | Set to `/api` in Vercel Production so all frontend API calls (`/api/auth/login`, `/api/auth/register`, `/api/genres`, `/api/books`, `/api/borrow-requests`, `/api/bookings/*`) stay **same-origin** via the `/api/:path*` rewrite in `client/vercel.json`. Keep `http://localhost:3000` in local `client/.env`. |
 
-*(Because Vite embeds `VITE_*` variables at build time, trigger a fresh frontend build whenever `VITE_API_URL` changes.)*
+*(Because Vite embeds `VITE_*` variables at build time, **a fresh Vercel build/redeploy is required** after changing `VITE_API_URL` to `/api`.)*
 
-### Verify SPA Deep-Link Routing & CORS Integration
-1. Update backend `CORS_ORIGIN` to the live frontend URL (`https://<pending-frontend-url>`), then redeploy or restart the backend service.
-2. Directly open or refresh nested React routes such as `/books/<book-id>`, `/reading-list`, `/space-booking`, and `/admin/bookings` in the browser and confirm they load without HTTP 404 errors from the static host.
+### Verify SPA Deep-Link Routing, Same-Origin Proxy & Security Headers
+1. Confirm `CORS_ORIGIN` on Render still includes `https://library-management-system-six-tau.vercel.app` (no trailing slash).
+2. After redeploying Vercel with `VITE_API_URL=/api`, verify:
+   - `GET https://library-management-system-six-tau.vercel.app/api/health` returns `200 OK` JSON from Render (not `index.html`) and omits `X-Powered-By`.
+   - `GET https://library-management-system-six-tau.vercel.app/` includes `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`.
+   - Direct refresh on nested React routes (`/books/<book-id>`, `/reading-list`, `/space-booking`, `/admin/bookings`) resolves cleanly without `404`.
+3. After verifying live headers and same-origin auth flows, submit a false-positive review in Google Search Console / Safe Browsing (status remains **pending** until Google confirms clearance).
 
 ---
 
