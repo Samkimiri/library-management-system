@@ -35,6 +35,11 @@ export default function Navbar() {
           <NavLink to="/space-booking" className={getNavLinkClass}>
             Space Booking
           </NavLink>
+          {isAuthenticated && (
+            <NavLink to="/my-activity" className={getNavLinkClass}>
+              My Activity
+            </NavLink>
+          )}
           {isAuthenticated && user?.role === 'LIBRARIAN' && (
             <>
               <NavLink to="/admin/borrow-requests" className={getNavLinkClass}>

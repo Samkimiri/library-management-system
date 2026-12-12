@@ -67,6 +67,15 @@ function createAssignment5MockPrisma(
       updatedAt: new Date(),
     },
     {
+      id: 'user-patron-2',
+      name: 'Second Patron',
+      email: 'patron2@example.com',
+      password: patronHash,
+      role: Role.PATRON,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+    {
       id: 'user-librarian-1',
       name: 'Test Librarian',
       email: 'librarian@example.com',
@@ -266,9 +275,12 @@ function createAssignment5MockPrisma(
         borrowRequests.push(created);
         return Promise.resolve(formatBorrowRequest(created));
       },
-      findMany: () =>
+      findMany: (args?: { where?: { userId?: string } }) =>
         Promise.resolve(
-          [...borrowRequests]
+          borrowRequests
+            .filter((r) =>
+              args?.where?.userId ? r.userId === args.where.userId : true,
+            )
             .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
             .map(formatBorrowRequest),
         ),
@@ -305,6 +317,7 @@ function createAssignment5MockPrisma(
     booking: {
       findMany: (args?: {
         where?: {
+          userId?: string;
           spaceId?: string;
           bookingDate?: { gte: Date; lte: Date };
           status?: { not: BookingStatus };
@@ -315,6 +328,7 @@ function createAssignment5MockPrisma(
         if (args?.where) {
           const w = args.where;
           filtered = filtered.filter((b) => {
+            if (w.userId && b.userId !== w.userId) return false;
             if (w.spaceId && b.spaceId !== w.spaceId) return false;
             if (
               w.bookingDate &&
@@ -326,6 +340,11 @@ function createAssignment5MockPrisma(
             if (w.status && b.status === w.status.not) return false;
             return true;
           });
+        }
+        if (args?.where?.userId) {
+          filtered.sort(
+            (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+          );
         }
         if (args?.select) {
           return Promise.resolve(
@@ -873,5 +892,169 @@ describe('Assignment 5 Borrow Tracking & Bookings (e2e)', () => {
       mockPrisma.$transaction = originalTransaction;
       loggerSpy.mockRestore();
     }
+  });
+
+  it('allows patrons to view only their own borrow requests and bookings with updated librarian statuses', async () => {
+    // Unauthenticated requests to /mine endpoints are rejected
+    await request(app.getHttpServer()).get('/borrow-requests/mine').expect(401);
+    await request(app.getHttpServer()).get('/bookings/mine').expect(401);
+
+    // Log in as second patron
+    const patron2Login = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: 'patron2@example.com', password: 'PatronPass123!' })
+      .expect(200);
+    const patron2Token = patron2Login.body.access_token as string;
+
+    // Patron 1 creates a new borrow request that librarian will APPROVE, and another that librarian will REJECT
+    const p1ApprovedReq = await request(app.getHttpServer())
+      .post('/borrow-requests')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({ bookIds: ['book-1'] })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .patch(`/borrow-requests/${p1ApprovedReq.body.id}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({
+        status: BorrowStatus.APPROVED,
+        dueDate: '2026-12-25T23:59:59.000Z',
+      })
+      .expect(200);
+
+    const p1RejectedReq = await request(app.getHttpServer())
+      .post('/borrow-requests')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({ bookIds: ['book-2'] })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .patch(`/borrow-requests/${p1RejectedReq.body.id}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({ status: BorrowStatus.REJECTED })
+      .expect(200);
+
+    // Patron 2 creates their own borrow request and booking
+    const p2BorrowReq = await request(app.getHttpServer())
+      .post('/borrow-requests')
+      .set('Authorization', `Bearer ${patron2Token}`)
+      .send({ bookIds: ['book-2'] })
+      .expect(201);
+
+    const p2Booking = await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patron2Token}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2099-12-22',
+        startTime: '11:00',
+        endTime: '12:00',
+      })
+      .expect(201);
+
+    // Librarian confirms Patron 2's booking
+    await request(app.getHttpServer())
+      .patch(`/bookings/${p2Booking.body.id}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({ status: BookingStatus.CONFIRMED })
+      .expect(200);
+
+    // Patron 1 creates a booking and librarian cancels it
+    const p1CancelledBooking = await request(app.getHttpServer())
+      .post('/bookings')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .send({
+        spaceId: 'space-1',
+        date: '2099-12-22',
+        startTime: '13:00',
+        endTime: '14:00',
+      })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .patch(`/bookings/${p1CancelledBooking.body.id}/status`)
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .send({ status: BookingStatus.CANCELLED })
+      .expect(200);
+
+    // Patron 1 GET /borrow-requests/mine returns only Patron 1's requests (including APPROVED, REJECTED, RETURNED)
+    const p1Borrows = await request(app.getHttpServer())
+      .get('/borrow-requests/mine')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .expect(200);
+    expect(p1Borrows.body.length).toBeGreaterThanOrEqual(3);
+    expect(
+      p1Borrows.body.every(
+        (r: { userId: string }) => r.userId === 'user-patron-1',
+      ),
+    ).toBe(true);
+    expect(
+      p1Borrows.body.some(
+        (r: { id: string }) => r.id === p2BorrowReq.body.id,
+      ),
+    ).toBe(false);
+    const p1Statuses = p1Borrows.body.map(
+      (r: { status: BorrowStatus }) => r.status,
+    );
+    expect(p1Statuses).toContain(BorrowStatus.APPROVED);
+    expect(p1Statuses).toContain(BorrowStatus.REJECTED);
+    expect(p1Statuses).toContain(BorrowStatus.RETURNED);
+
+    // Patron 2 GET /borrow-requests/mine returns ONLY Patron 2's request
+    const p2Borrows = await request(app.getHttpServer())
+      .get('/borrow-requests/mine')
+      .set('Authorization', `Bearer ${patron2Token}`)
+      .expect(200);
+    expect(p2Borrows.body).toHaveLength(1);
+    expect(p2Borrows.body[0].id).toBe(p2BorrowReq.body.id);
+
+    // Patron 1 GET /bookings/mine returns only Patron 1's bookings (including CANCELLED) and excludes Patron 2's booking
+    const p1Bookings = await request(app.getHttpServer())
+      .get('/bookings/mine')
+      .set('Authorization', `Bearer ${patronToken}`)
+      .expect(200);
+    expect(
+      p1Bookings.body.every(
+        (b: { userId: string }) => b.userId === 'user-patron-1',
+      ),
+    ).toBe(true);
+    expect(
+      p1Bookings.body.some(
+        (b: { id: string }) => b.id === p2Booking.body.id,
+      ),
+    ).toBe(false);
+    expect(
+      p1Bookings.body.some(
+        (b: { id: string; status: BookingStatus }) =>
+          b.id === p1CancelledBooking.body.id &&
+          b.status === BookingStatus.CANCELLED,
+      ),
+    ).toBe(true);
+
+    // Patron 2 GET /bookings/mine returns ONLY Patron 2's CONFIRMED booking with space info
+    const p2Bookings = await request(app.getHttpServer())
+      .get('/bookings/mine')
+      .set('Authorization', `Bearer ${patron2Token}`)
+      .expect(200);
+    expect(p2Bookings.body).toHaveLength(1);
+    expect(p2Bookings.body[0].id).toBe(p2Booking.body.id);
+    expect(p2Bookings.body[0].status).toBe(BookingStatus.CONFIRMED);
+    expect(p2Bookings.body[0].space.name).toBe('Quiet Study Room');
+
+    // Librarian-only endpoints remain protected from patrons and continue to work for librarians
+    await request(app.getHttpServer())
+      .get('/borrow-requests')
+      .set('Authorization', `Bearer ${patron2Token}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .get('/bookings')
+      .set('Authorization', `Bearer ${patron2Token}`)
+      .expect(403);
+
+    const librarianBorrows = await request(app.getHttpServer())
+      .get('/borrow-requests')
+      .set('Authorization', `Bearer ${librarianToken}`)
+      .expect(200);
+    expect(librarianBorrows.body.length).toBeGreaterThanOrEqual(4);
   });
 });

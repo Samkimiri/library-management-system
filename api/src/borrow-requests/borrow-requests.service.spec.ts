@@ -291,4 +291,49 @@ describe('BorrowRequestsService', () => {
       expect(updated.fineAmount).toBe(150);
     });
   });
+
+  describe('findMine', () => {
+    it('returns only the authenticated patron borrow requests ordered newest first', async () => {
+      const patronRequests = [
+        {
+          id: 'br-2',
+          userId: 'user-patron-1',
+          status: BorrowStatus.APPROVED,
+          books: [{ id: 'b2', title: 'Neuromancer' }],
+          fineAmount: 0,
+        },
+        {
+          id: 'br-1',
+          userId: 'user-patron-1',
+          status: BorrowStatus.RETURNED,
+          books: [{ id: 'b1', title: 'Dune' }],
+          fineAmount: 100,
+        },
+      ];
+      mockPrisma.borrowRequest.findMany.mockResolvedValueOnce(patronRequests);
+
+      const result = await service.findMine('user-patron-1');
+
+      expect(result).toEqual(patronRequests);
+      expect(mockPrisma.borrowRequest.findMany).toHaveBeenCalledWith({
+        where: { userId: 'user-patron-1' },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+            },
+          },
+          books: {
+            include: {
+              genre: true,
+            },
+          },
+        },
+      });
+    });
+  });
 });

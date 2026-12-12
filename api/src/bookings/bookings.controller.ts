@@ -33,6 +33,12 @@ export class BookingsController {
     return this.bookingsService.findActiveSpaces();
   }
 
+  @Get('mine')
+  @UseGuards(JwtAuthGuard)
+  findMine(@Req() req: AuthenticatedRequest) {
+    return this.bookingsService.findMine(req.user.userId);
+  }
+
   @Get('availability')
   @UseGuards(JwtAuthGuard)
   getAvailability(@Query() query: GetAvailabilityDto) {

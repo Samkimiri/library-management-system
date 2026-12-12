@@ -9,6 +9,7 @@ import AdminBorrowRequestsPage from './pages/AdminBorrowRequestsPage';
 import BookDetail from './pages/BookDetail';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
+import MyActivityPage from './pages/MyActivityPage';
 import ReadingListPage from './pages/ReadingListPage';
 import RegisterPage from './pages/RegisterPage';
 import SpaceBookingPage from './pages/SpaceBookingPage';
@@ -44,6 +45,14 @@ export default function App() {
                 <Route path="/reading-list" element={<ReadingListPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                <Route
+                  path="/my-activity"
+                  element={
+                    <ProtectedRoute>
+                      <MyActivityPage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/space-booking"
                   element={

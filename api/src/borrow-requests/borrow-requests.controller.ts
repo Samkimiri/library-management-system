@@ -37,6 +37,12 @@ export class BorrowRequestsController {
     );
   }
 
+  @Get('mine')
+  @UseGuards(JwtAuthGuard)
+  findMine(@Req() req: AuthenticatedRequest) {
+    return this.borrowRequestsService.findMine(req.user.userId);
+  }
+
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.LIBRARIAN)

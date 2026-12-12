@@ -50,6 +50,16 @@ export class BookingsService {
     });
   }
 
+  async findMine(userId: string) {
+    return this.prisma.booking.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { bookingDate: 'desc' }],
+      include: {
+        space: true,
+      },
+    });
+  }
+
   async findAll() {
     return this.prisma.booking.findMany({
       orderBy: [

@@ -1000,8 +1000,7 @@ select {
   color: #92400e;
 }
 
-.status-pill-approved,
-.status-pill-confirmed {
+.status-pill-approved {
   background-color: var(--accent-soft);
   color: var(--accent);
 }
@@ -1011,7 +1010,8 @@ select {
   color: #5b21b6;
 }
 
-.status-pill-returned {
+.status-pill-returned,
+.status-pill-confirmed {
   background-color: #ecfdf5;
   color: #065f46;
 }
@@ -1373,4 +1373,42 @@ select {
 .footer-notice,
 .footer-links {
   margin: 0;
+}
+
+/* My Activity Page */
+.activity-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.activity-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.activity-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.activity-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.activity-section-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text);
 }

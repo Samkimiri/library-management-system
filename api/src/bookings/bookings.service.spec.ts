@@ -517,4 +517,33 @@ describe('BookingsService', () => {
       ).rejects.toThrow(ConflictException);
     });
   });
+
+  describe('findMine', () => {
+    it('returns only the authenticated patron bookings with space details ordered newest first', async () => {
+      const patronBookings = [
+        {
+          id: 'bk-2',
+          userId: 'user-patron-1',
+          spaceId: 's1',
+          space: { id: 's1', name: 'Quiet Study Room' },
+          bookingDate: new Date('2099-12-22T00:00:00.000Z'),
+          startTime: '11:00',
+          endTime: '12:00',
+          status: BookingStatus.CONFIRMED,
+        },
+      ];
+      mockPrisma.booking.findMany.mockResolvedValueOnce(patronBookings);
+
+      const result = await service.findMine('user-patron-1');
+
+      expect(result).toEqual(patronBookings);
+      expect(mockPrisma.booking.findMany).toHaveBeenCalledWith({
+        where: { userId: 'user-patron-1' },
+        orderBy: [{ createdAt: 'desc' }, { bookingDate: 'desc' }],
+        include: {
+          space: true,
+        },
+      });
+    });
+  });
 });
