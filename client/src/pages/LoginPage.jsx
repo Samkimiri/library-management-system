@@ -138,9 +138,9 @@ export default function LoginPage() {
           </div>
         )}
 
-        {state.from && !state.successMessage && (
+        {state.from && redirectTarget !== '/' && !state.successMessage && (
           <div className="form-alert form-alert-info" role="status">
-            Please sign in to continue to {state.from.pathname}.
+            Please sign in to continue to {redirectTarget}.
           </div>
         )}
 

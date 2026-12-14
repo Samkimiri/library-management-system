@@ -375,11 +375,11 @@ Verification combines automated test suites (using mocked dependencies where not
 
 | Check | Scope / Environment | Latest Result |
 | :--- | :--- | :--- |
-| **Frontend Automated Tests (`client`)** | Vitest + React Testing Library (`AuthContext`, `ProtectedRoute`/`AdminRoute`, `ReadingListContext`, `WeeklyBookingCalendar`, `SpaceBookingPage`, `AdminBookingsPage`; mocked `fetch` & `localStorage`) | **6/6 files, 24/24 tests passing** (`0` failed, `0` skipped) |
-| **Frontend Production Build (`client`)** | `vite build` | **PASS** (`40` modules transformed) |
-| **Backend Typecheck & Lint (`api`)** | `npx tsc --noEmit` & `npm run lint` (`oxlint`) | **PASS** (`0` TS errors; `0` lint warnings/errors across `56` files) |
-| **Backend Unit Tests (`api`)** | Jest mocked dependencies (Auth/JWT, Genres, Books, BorrowRequests, FineCalculator, Bookings, PrismaExceptionFilter) | **13/13 suites, 79/79 tests passing** |
-| **Backend E2E Tests (`api`)** | Supertest + NestJS app with **mocked `PrismaService`** (`app`, `assignment2`, `assignment5`) | **3/3 suites, 11/11 tests passing** |
+| **Frontend Automated Tests (`client`)** | Vitest + React Testing Library (`AuthContext`, `ProtectedRoute`/`AdminRoute`, `ReadingListContext`, `WeeklyBookingCalendar`, `SpaceBookingPage`, `AdminBookingsPage`, `AdminBorrowRequestsPage`, `MyActivityPage`, `SecurityHardening`; mocked `fetch` & `localStorage`) | **9/9 files, 35/35 tests passing** (`0` failed, `0` skipped) |
+| **Frontend Production Build (`client`)** | `vite build` | **PASS** (`41` modules transformed) |
+| **Backend Typecheck & Lint (`api`)** | `npx tsc --noEmit` & `npm run lint` (`oxlint`) | **PASS** (`0` TS errors; `0` lint warnings/errors across `57` files) |
+| **Backend Unit Tests (`api`)** | Jest mocked dependencies (Auth/JWT, Genres, Books, BorrowRequests, FineCalculator, Bookings, PrismaExceptionFilter) | **13/13 suites, 81/81 tests passing** |
+| **Backend E2E Tests (`api`)** | Supertest + NestJS app with **mocked `PrismaService`** (`app`, `assignment2`, `assignment5`) | **3/3 suites, 13/13 tests passing** |
 | **Backend Production Build (`api`)** | `prisma generate && nest build` | **PASS** |
 | **Live Neon API & Chrome Browser Checks (Phase 3)** | Live NestJS API + Neon `library_db` + Chrome DevTools verification (calendar navigation, slot selection, overlap `409`, librarian confirm/cancel, `PATRON` restriction, baseline cleanup) | **PASS** (completed in Phase 3 prior to Phase 4 test additions) |
 | **Genuine PostgreSQL Serialization Concurrency** | Concurrent multi-connection writes against a real PostgreSQL instance | **NOT TESTED** — unit tests verify `Promise.all` + `P2034`/`40001` handling with mocked `$transaction`, not live PostgreSQL serialization locks |
@@ -405,6 +405,7 @@ Screenshots have not yet been captured and committed to the repository. Planned 
 - `[Pending]` **Catalog & Debounced Search (`/`):** Genre filter, search bar, and paginated book grid.
 - `[Pending]` **Reading List & Borrow Request Submission (`/reading-list`):** Persistent list and multi-book borrow submission.
 - `[Pending]` **Weekly Study-Space Calendar (`/space-booking`):** Monday–Sunday hourly slots (`08:00`–`20:00`), occupied slot states, and pre-filled booking form.
+- `[Pending]` **My Activity (`/my-activity`):** Live patron borrow-request and space-booking status tracking.
 - `[Pending]` **Librarian Borrow Requests & Bookings (`/admin/borrow-requests`, `/admin/bookings`):** Status transitions, overdue fine display, and confirm/cancel booking controls.
 
 ---
