@@ -3,6 +3,26 @@ import { useEffect, useRef, useState } from 'react';
 export default function SearchBar({ value = '', onSearch }) {
   const [inputValue, setInputValue] = useState(value);
   const lastNotifiedRef = useRef(value.trim());
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const tag = event.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+        return;
+      }
+      event.preventDefault();
+      inputRef.current?.focus();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     if (value === '') {
@@ -40,6 +60,7 @@ export default function SearchBar({ value = '', onSearch }) {
       </label>
       <div className="search-input-wrap">
         <input
+          ref={inputRef}
           id="book-search-input"
           type="text"
           className="text-input"
@@ -47,6 +68,11 @@ export default function SearchBar({ value = '', onSearch }) {
           value={inputValue}
           onChange={(event) => setInputValue(event.target.value)}
         />
+        {!inputValue && (
+          <kbd className="search-shortcut-hint" aria-hidden="true">
+            /
+          </kbd>
+        )}
         {inputValue && (
           <button
             type="button"

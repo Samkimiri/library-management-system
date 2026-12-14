@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom';
 import { useReadingList } from '../context/ReadingListContext';
+import { useToast } from '../context/ToastContext';
 import BookCover from './BookCover';
 
 export default function BookCard({ book }) {
   const { readingList, addBook } = useReadingList();
+  const { showToast } = useToast();
   const isSaved = readingList.some((item) => item.id === book.id);
 
   const genreName = book.genre?.name || 'Uncategorized';
@@ -41,7 +43,10 @@ export default function BookCard({ book }) {
             className={
               isSaved ? 'button-chip button-chip-saved' : 'button-chip'
             }
-            onClick={() => addBook(book)}
+            onClick={() => {
+              addBook(book);
+              showToast(`Added "${book.title}" to Reading List`);
+            }}
             disabled={isSaved}
           >
             {isSaved ? 'Already Added' : 'Add to Reading List'}

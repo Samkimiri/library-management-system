@@ -5,6 +5,7 @@ import WeeklyBookingCalendar, {
   getTodayLocalIso,
 } from '../components/WeeklyBookingCalendar';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -17,6 +18,7 @@ function formatBookingDate(dateValue) {
 
 export default function SpaceBookingPage() {
   const { token } = useAuth();
+  const { showToast } = useToast();
   const todayIso = getTodayLocalIso();
 
   const [spaces, setSpaces] = useState([]);
@@ -278,6 +280,7 @@ export default function SpaceBookingPage() {
       }
 
       setCreatedBooking(payload);
+      showToast(`Study space booked (${payload.status || 'PENDING'})`);
       const bookedMonday = getMondayIso(date);
       if (bookedMonday !== weekStart) {
         setWeekStart(bookedMonday);

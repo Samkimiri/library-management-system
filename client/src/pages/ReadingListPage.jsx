@@ -3,11 +3,13 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import BookCover from '../components/BookCover';
 import { useAuth } from '../context/AuthContext';
 import { useReadingList } from '../context/ReadingListContext';
+import { useToast } from '../context/ToastContext';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
 export default function ReadingListPage() {
   const { readingList, removeBook, clearList } = useReadingList();
+  const { showToast } = useToast();
   const { isAuthenticated, token, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -75,6 +77,7 @@ export default function ReadingListPage() {
           : readingList.length,
       });
       clearList();
+      showToast('Borrow request submitted for librarian review');
     } catch {
       setSubmitError(
         'Network error while submitting your borrow request. Your reading list was preserved.',

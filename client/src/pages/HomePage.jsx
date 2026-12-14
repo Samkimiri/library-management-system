@@ -135,6 +135,36 @@ export default function HomePage() {
           )}
         </div>
 
+        {genres.length > 0 && (
+          <div className="genre-pills-bar" role="group" aria-label="Quick genre filter">
+            <button
+              type="button"
+              className={
+                genreId === ''
+                  ? 'genre-pill genre-pill-active'
+                  : 'genre-pill'
+              }
+              onClick={() => setGenreId('')}
+            >
+              All Genres
+            </button>
+            {genres.map((genre) => (
+              <button
+                key={genre.id}
+                type="button"
+                className={
+                  genreId === genre.id
+                    ? 'genre-pill genre-pill-active'
+                    : 'genre-pill'
+                }
+                onClick={() => setGenreId(genre.id)}
+              >
+                {genre.name}
+              </button>
+            ))}
+          </div>
+        )}
+
         {genresError && (
           <div className="inline-alert" role="alert">
             <span>{genresError}</span>
