@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import BookCover from '../components/BookCover';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -113,13 +114,17 @@ export default function BookDetail() {
 
       {!loading && !notFound && !error && book && (
         <article className="detail-card">
-          <header className="detail-header">
-            <span className="genre-badge">
-              {book.genre?.name || 'Uncategorized'}
-            </span>
-            <h1 className="detail-title">{book.title}</h1>
-            <p className="detail-author">by {book.author}</p>
-          </header>
+          <div className="detail-hero">
+            <BookCover book={book} variant="detail" />
+
+            <header className="detail-header">
+              <span className="genre-badge">
+                {book.genre?.name || 'Uncategorized'}
+              </span>
+              <h1 className="detail-title">{book.title}</h1>
+              <p className="detail-author">by {book.author}</p>
+            </header>
+          </div>
 
           <dl className="detail-meta-grid">
             <div className="detail-meta-item">

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import BookCover from '../components/BookCover';
 import { useAuth } from '../context/AuthContext';
 import { useReadingList } from '../context/ReadingListContext';
 
@@ -175,6 +176,7 @@ export default function ReadingListPage() {
 
               return (
                 <article key={book.id} className="book-card">
+                  <BookCover book={book} variant="card" />
                   <div className="book-card-top">
                     <span className="genre-badge">{genreName}</span>
                     {hasYear && (

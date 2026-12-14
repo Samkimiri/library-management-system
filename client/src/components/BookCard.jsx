@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useReadingList } from '../context/ReadingListContext';
+import BookCover from './BookCover';
 
 export default function BookCard({ book }) {
   const { readingList, addBook } = useReadingList();
@@ -12,6 +13,8 @@ export default function BookCard({ book }) {
 
   return (
     <article className="book-card">
+      <BookCover book={book} variant="card" />
+
       <div className="book-card-top">
         <span className="genre-badge">{genreName}</span>
         {hasYear && <span className="book-year">{book.publishedYear}</span>}
