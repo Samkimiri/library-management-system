@@ -5,7 +5,7 @@ import { ReadingListProvider } from '../context/ReadingListContext';
 import { AuthProvider } from '../context/AuthContext';
 import BookCard from './BookCard';
 import BookCover from './BookCover';
-import { buildBookCoverDataUri, resolveBookCoverTheme } from '../utils/bookCover';
+import { getBookCoverData, resolveBookCoverTheme } from '../utils/bookCover';
 
 describe('BookCover and bespoke book artwork', () => {
   it('assigns distinct book-specific themes for seeded books and deterministic fallback for new books', () => {
@@ -32,21 +32,19 @@ describe('BookCover and bespoke book artwork', () => {
     expect(customTheme.motif).toBe('code');
   });
 
-  it('produces a valid data:image/svg+xml URI and renders accessible cover img inside BookCard', () => {
+  it('renders an inline SVG cover inside BookCard with accessible title and author', () => {
     const book = {
-      id: 'book-dune',
-      title: 'Dune',
-      author: 'Frank Herbert',
-      isbn: '9780441172719',
-      publishedYear: 1965,
-      description: 'Desert planet Arrakis.',
-      genre: { id: 'g-scifi', name: 'Science Fiction' },
+      id: 'book-mystery',
+      title: 'Gone Girl',
+      author: 'Gillian Flynn',
+      isbn: '9780307588371',
+      publishedYear: 2012,
+      description: 'Psychological thriller.',
+      genre: { id: 'g-mystery', name: 'Mystery & Thriller' },
     };
 
-    const uri = buildBookCoverDataUri(book);
-    expect(uri.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
-    expect(decodeURIComponent(uri)).toContain('Dune');
-    expect(decodeURIComponent(uri)).toContain('Frank Herbert');
+    const data = getBookCoverData(book);
+    expect(data.genreLabel).toBe('Mystery & Thriller');
 
     render(
       <AuthProvider>
@@ -58,28 +56,29 @@ describe('BookCover and bespoke book artwork', () => {
       </AuthProvider>,
     );
 
-    const img = screen.getByRole('img', {
-      name: /Cover art for Dune by Frank Herbert/i,
+    const coverSvg = screen.getByRole('img', {
+      name: /Cover art for Gone Girl by Gillian Flynn/i,
     });
-    expect(img).toHaveAttribute('src', uri);
+    expect(coverSvg.tagName.toLowerCase()).toBe('svg');
+    expect(coverSvg).toHaveTextContent('Gone Girl');
+    expect(coverSvg).toHaveTextContent('Gillian Flynn');
+    expect(coverSvg).toHaveTextContent('MYSTERY & THRILLER');
   });
 
-  it('escapes XML special characters safely in generated cover SVG', () => {
+  it('renders special characters safely inside inline SVG covers', () => {
     render(
       <BookCover
         book={{
           title: 'Algorithms & Data <Structures>',
-          author: 'O\'Reilly & Sons',
+          author: "O'Reilly & Sons",
           isbn: '9780000000099',
         }}
       />,
     );
 
-    const img = screen.getByRole('img', {
+    const coverSvg = screen.getByRole('img', {
       name: /Cover art for Algorithms & Data <Structures>/i,
     });
-    const decoded = decodeURIComponent(img.getAttribute('src'));
-    expect(decoded).toContain('Algorithms &amp; Data');
-    expect(decoded).toContain('O&#39;Reilly &amp; Sons');
+    expect(coverSvg).toHaveTextContent("O'Reilly & Sons");
   });
 });

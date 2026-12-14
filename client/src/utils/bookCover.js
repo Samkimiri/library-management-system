@@ -140,10 +140,10 @@ const GENRE_FALLBACK_THEMES = {
 };
 
 const DEFAULT_FALLBACK_PALETTES = [
-  { bgTop: '#4a2c1d', bgBottom: '#26140c', accent: '#f59e0b', motif: 'bookmark' },
-  { bgTop: '#1e3a5f', bgBottom: '#0f1d30', accent: '#93c5fd', motif: 'bookmark' },
+  { bgTop: '#1e3a8a', bgBottom: '#0f172a', accent: '#93c5fd', motif: 'bookmark' },
+  { bgTop: '#1e3a5f', bgBottom: '#0f1d30', accent: '#7dd3fc', motif: 'bookmark' },
   { bgTop: '#2d4a3e', bgBottom: '#15241e', accent: '#a7f3d0', motif: 'bookmark' },
-  { bgTop: '#4c2639', bgBottom: '#26101b', accent: '#fbcfe8', motif: 'bookmark' },
+  { bgTop: '#3b2f63', bgBottom: '#1e1633', accent: '#e9d5ff', motif: 'bookmark' },
 ];
 
 function escapeXml(value) {
@@ -312,6 +312,25 @@ export function resolveBookCoverTheme(book) {
   const seed = `${book?.title || ''}:${book?.author || ''}:${isbn}`;
   const idx = hashString(seed) % DEFAULT_FALLBACK_PALETTES.length;
   return DEFAULT_FALLBACK_PALETTES[idx];
+}
+
+export function getBookCoverData(book) {
+  const theme = resolveBookCoverTheme(book);
+  const titleLines = wrapTitle(book?.title);
+  const author = String(book?.author || 'Library Collection');
+  const yearLabel =
+    book?.publishedYear !== null && book?.publishedYear !== undefined
+      ? String(book.publishedYear)
+      : '';
+  const genreLabel = String(book?.genre?.name || 'Catalog');
+
+  return {
+    theme,
+    titleLines,
+    author,
+    yearLabel,
+    genreLabel,
+  };
 }
 
 /**
