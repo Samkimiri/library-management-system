@@ -80,6 +80,7 @@ This project aligns with **United Nations Sustainable Development Goal 4 (Qualit
 - **Library Study-Space Bookings:** Supports seeded study spaces (`Quiet Study Room`, `Group Discussion Room`, `Computer Workstation`), hourly booking submissions, and overlap rejection (`409 Conflict`) using PostgreSQL `Serializable` transactions.
 - **Visual Weekly Booking Availability Calendar:** Interactive Monday–Sunday (`08:00`–`20:00`, 1-hour slots) calendar (`WeeklyBookingCalendar.jsx`) with Previous/Current/Next week navigation, distinct visual states for available, `PENDING`, `CONFIRMED`, and past slots, and exclusion of `CANCELLED` bookings and patron PII from availability responses.
 - **Librarian Booking Confirmation & Cancellation:** Librarians manage all patron reservations on `/admin/bookings`, transitioning bookings to `CONFIRMED` or `CANCELLED` via `PATCH /bookings/:id/status`; cancelled slots immediately become bookable again.
+- **Patron Activity Tracking (`/my-activity`):** Any authenticated user (patron or librarian) can see their own borrow requests and space bookings, with the latest librarian-set statuses, due/return dates, and fines. Data comes from `GET /borrow-requests/mine` and `GET /bookings/mine`, auto-refreshes every 30 seconds, and has a manual Refresh button. Calendar dates are displayed without one-day shifts in Africa/Nairobi.
 - **Role-Based Access Control:** Backend `JwtAuthGuard` + `RolesGuard` (`@Roles(Role.LIBRARIAN)`) and frontend `ProtectedRoute` + `AdminRoute` guards protect patron and librarian routes respectively.
 
 ---
@@ -346,8 +347,10 @@ A complete Postman Collection v2.1 covering every endpoint below is included at 
 | **Books** | `GET /books`, `GET /books/:id` | Public | Supports `?genreId=&search=&page=&limit=` |
 | **Books** | `POST /books`, `PATCH /books/:id`, `DELETE /books/:id` | `LIBRARIAN` (`JwtAuthGuard` + `RolesGuard`) | Catalog management |
 | **Borrow Requests** | `POST /borrow-requests` | Authenticated (`JwtAuthGuard`) | Submit `{ bookIds: string[] }` |
+| **Borrow Requests** | `GET /borrow-requests/mine` | Authenticated (`JwtAuthGuard`) | Returns only the caller's own requests (user ID taken from the JWT), newest first, with books, status, due date, return date, and fine |
 | **Borrow Requests** | `GET /borrow-requests`, `PATCH /borrow-requests/:id/status` | `LIBRARIAN` (`JwtAuthGuard` + `RolesGuard`) | Manage lifecycle & compute late fines |
 | **Bookings** | `GET /bookings/spaces` | Authenticated (`JwtAuthGuard`) | Lists active study spaces |
+| **Bookings** | `GET /bookings/mine` | Authenticated (`JwtAuthGuard`) | Returns only the caller's own bookings (user ID taken from the JWT), newest first, with space, date, time slot, and status |
 | **Bookings** | `GET /bookings/availability` | Authenticated (`JwtAuthGuard`) | `?spaceId=&weekStart=YYYY-MM-DD` (Monday); returns non-PII slots, excludes `CANCELLED` |
 | **Bookings** | `POST /bookings` | Authenticated (`JwtAuthGuard`) | Creates booking inside `Serializable` transaction (`409` on overlap) |
 | **Bookings** | `GET /bookings`, `PATCH /bookings/:id/status` | `LIBRARIAN` (`JwtAuthGuard` + `RolesGuard`) | List all bookings; transition to `CONFIRMED` or `CANCELLED` |

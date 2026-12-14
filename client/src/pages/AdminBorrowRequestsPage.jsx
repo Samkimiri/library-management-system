@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { formatCalendarDate, formatNairobiDate } from './MyActivityPage';
 
 const API_URL = import.meta.env.VITE_API_URL;
 const STATUS_OPTIONS = [
@@ -10,11 +11,15 @@ const STATUS_OPTIONS = [
   'REJECTED',
 ];
 
+// Due dates are calendar dates (stored as 23:59:59Z on the chosen day), so
+// they are rendered from their YYYY-MM-DD part to avoid a one-day shift in
+// Africa/Nairobi. Created/returned values are real timestamps in Nairobi time.
+function formatDueDateDisplay(value) {
+  return formatCalendarDate(value) || '—';
+}
+
 function formatDateDisplay(value) {
-  if (!value) {
-    return '—';
-  }
-  return new Date(value).toLocaleDateString();
+  return formatNairobiDate(value) || '—';
 }
 
 function toDateInputValue(value) {
@@ -274,7 +279,7 @@ export default function AdminBorrowRequestsPage() {
                 <dl className="admin-meta-row">
                   <div>
                     <dt>Due Date</dt>
-                    <dd>{formatDateDisplay(item.dueDate)}</dd>
+                    <dd>{formatDueDateDisplay(item.dueDate)}</dd>
                   </div>
                   <div>
                     <dt>Returned At</dt>

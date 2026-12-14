@@ -477,6 +477,34 @@
           }
         },
         {
+          "name": "Get My Borrow Requests (Authenticated)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests",
+                "mine"
+              ]
+            },
+            "description": "Returns only the authenticated user's own borrow requests (user ID comes from the JWT), newest first, with books, status, due date, return date, and fine. Powers the /my-activity page."
+          }
+        },
+        {
           "name": "Get All Borrow Requests (LIBRARIAN)",
           "request": {
             "auth": {
@@ -572,6 +600,34 @@
               ]
             },
             "description": "Returns active library study spaces for authenticated users."
+          }
+        },
+        {
+          "name": "Get My Space Bookings (Authenticated)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "mine"
+              ]
+            },
+            "description": "Returns only the authenticated user's own space bookings (user ID comes from the JWT), newest first, with space, date, time slot, and status. Powers the /my-activity page."
           }
         },
         {
