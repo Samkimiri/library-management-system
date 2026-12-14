@@ -1,5 +1,6 @@
 import 'dotenv/config';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Role } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
@@ -283,8 +284,41 @@ async function main(): Promise<void> {
     });
   }
 
+  const demoAccounts = [
+    {
+      name: 'Demo Patron',
+      email: 'patron.demo@libraryhub.edu',
+      password: 'DemoPatron123!',
+      role: Role.PATRON,
+    },
+    {
+      name: 'Demo Librarian',
+      email: 'librarian.demo@libraryhub.edu',
+      password: 'DemoLibrarian123!',
+      role: Role.LIBRARIAN,
+    },
+  ];
+
+  for (const account of demoAccounts) {
+    const hashedPassword = await bcrypt.hash(account.password, 10);
+    await prisma.user.upsert({
+      where: { email: account.email },
+      update: {
+        name: account.name,
+        password: hashedPassword,
+        role: account.role,
+      },
+      create: {
+        name: account.name,
+        email: account.email,
+        password: hashedPassword,
+        role: account.role,
+      },
+    });
+  }
+
   console.log(
-    `Seed completed: upserted ${genresData.length} genres, ${booksData.length} books, and ${spacesData.length} spaces.`,
+    `Seed completed: upserted ${genresData.length} genres, ${booksData.length} books, ${spacesData.length} spaces, and ${demoAccounts.length} demo accounts.`,
   );
 }
 

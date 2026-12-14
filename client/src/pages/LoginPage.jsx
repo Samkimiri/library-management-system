@@ -5,6 +5,21 @@ import { useAuth } from '../context/AuthContext';
 const API_URL = import.meta.env.VITE_API_URL;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export const DEMO_ACCOUNTS = [
+  {
+    role: 'PATRON',
+    label: 'Patron Demo',
+    email: 'patron.demo@libraryhub.edu',
+    password: 'DemoPatron123!',
+  },
+  {
+    role: 'LIBRARIAN',
+    label: 'Librarian Demo',
+    email: 'librarian.demo@libraryhub.edu',
+    password: 'DemoLibrarian123!',
+  },
+];
+
 export function getSafeRedirectTarget(from) {
   if (!from || typeof from.pathname !== 'string') {
     return '/';
@@ -38,6 +53,14 @@ export default function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [showDemoAccounts, setShowDemoAccounts] = useState(false);
+
+  const handleUseDemoAccount = (account) => {
+    setEmail(account.email);
+    setPassword(account.password);
+    setFieldErrors({});
+    setServerError(null);
+  };
 
   const validateForm = () => {
     const errors = {};
@@ -207,7 +230,46 @@ export default function LoginPage() {
           <Link to="/register" className="inline-link">
             Register here
           </Link>
+          {' · '}
+          <button
+            type="button"
+            className="inline-link inline-link-btn"
+            aria-expanded={showDemoAccounts}
+            onClick={() => setShowDemoAccounts((prev) => !prev)}
+          >
+            Demo Accounts
+          </button>
         </p>
+
+        {showDemoAccounts && (
+          <section
+            className="demo-accounts-panel"
+            aria-label="Testing demo accounts"
+          >
+            <p className="demo-accounts-title">
+              Testing Demo Accounts
+            </p>
+            <div className="demo-accounts-list">
+              {DEMO_ACCOUNTS.map((account) => (
+                <div key={account.email} className="demo-account-item">
+                  <div className="demo-account-info">
+                    <span className="demo-account-role">{account.label}</span>
+                    <span className="demo-account-cred">
+                      {account.email} / <code>{account.password}</code>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="button button-secondary button-sm"
+                    onClick={() => handleUseDemoAccount(account)}
+                  >
+                    Use {account.role === 'LIBRARIAN' ? 'Librarian' : 'Patron'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </section>
   );

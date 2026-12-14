@@ -228,4 +228,43 @@ describe('Production security hardening', () => {
       'https://github.com/Samkimiri/library-management-system',
     );
   });
+
+  it('reveals Demo Accounts on LoginPage and populates testing credentials when clicked', async () => {
+    vi.resetModules();
+    const [{ default: LoginPage }, { AuthProvider: FreshAuthProvider }] =
+      await Promise.all([
+        import('../pages/LoginPage'),
+        import('../context/AuthContext'),
+      ]);
+    const user = userEvent.setup();
+
+    render(
+      <FreshAuthProvider>
+        <MemoryRouter initialEntries={['/login']}>
+          <LoginPage />
+        </MemoryRouter>
+      </FreshAuthProvider>,
+    );
+
+    const demoLink = screen.getByRole('button', { name: /Demo Accounts/i });
+    expect(
+      screen.queryByText(/patron\.demo@libraryhub\.edu/i),
+    ).not.toBeInTheDocument();
+
+    await user.click(demoLink);
+
+    expect(
+      screen.getByText(/patron\.demo@libraryhub\.edu/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/librarian\.demo@libraryhub\.edu/i),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Use Patron/i }));
+
+    expect(screen.getByLabelText(/Email Address/i)).toHaveValue(
+      'patron.demo@libraryhub.edu',
+    );
+    expect(screen.getByLabelText(/Password/i)).toHaveValue('DemoPatron123!');
+  });
 });
